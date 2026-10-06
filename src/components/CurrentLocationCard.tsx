@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Coordinates } from '../types';
+import { theme } from '../config/theme';
 
 interface CurrentLocationCardProps {
   location: Coordinates | null;
@@ -18,10 +19,10 @@ export const CurrentLocationCard: React.FC<CurrentLocationCardProps> = ({
     <View style={styles.container}>
       <View style={styles.left}>
         <View style={styles.iconCircle}>
-          <Ionicons name="navigate" size={18} color="#38BDF8" />
+          <Ionicons name="navigate" size={14} color={theme.colors.info} />
         </View>
         <View style={styles.textContainer}>
-          <Text style={styles.title}>Origin (Current GPS Location)</Text>
+          <Text style={styles.title}>CURRENT LOCATION</Text>
           <Text style={styles.address} numberOfLines={1}>
             {location?.address || 'Detecting phone GPS...'}
           </Text>
@@ -40,9 +41,9 @@ export const CurrentLocationCard: React.FC<CurrentLocationCardProps> = ({
         activeOpacity={0.7}
       >
         {loading ? (
-          <ActivityIndicator size="small" color="#38BDF8" />
+          <ActivityIndicator size="small" color={theme.colors.info} />
         ) : (
-          <Ionicons name="refresh-circle" size={24} color="#38BDF8" />
+          <Ionicons name="refresh" size={17} color={theme.colors.info} />
         )}
       </TouchableOpacity>
     </View>
@@ -54,13 +55,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#0F172A',
+    backgroundColor: theme.colors.surface,
     marginHorizontal: 16,
-    marginTop: 12,
-    padding: 12,
+    marginTop: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: theme.colors.border,
+    ...theme.shadows.card,
   },
   left: {
     flexDirection: 'row',
@@ -68,10 +71,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   iconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#0369A120',
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: theme.colors.infoLight,
+    borderWidth: 1,
+    borderColor: theme.colors.infoBorder,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
@@ -80,25 +85,24 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   title: {
-    color: '#94A3B8',
-    fontSize: 11,
-    fontWeight: '600',
-    textTransform: 'uppercase',
+    color: theme.colors.textMuted,
+    fontSize: 9.5,
+    fontWeight: '700',
     letterSpacing: 0.5,
   },
   address: {
-    color: '#F1F5F9',
-    fontSize: 14,
+    color: theme.colors.textPrimary,
+    fontSize: 13,
     fontWeight: '600',
-    marginTop: 2,
+    marginTop: 1,
   },
   coords: {
-    color: '#64748B',
-    fontSize: 11,
-    marginTop: 2,
+    color: theme.colors.textSecondary,
+    fontSize: 10.5,
+    marginTop: 1,
   },
   refreshBtn: {
-    padding: 4,
-    marginLeft: 8,
+    padding: 6,
+    marginLeft: 6,
   },
 });

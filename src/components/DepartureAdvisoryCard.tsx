@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { ScheduledDeparturePlan } from '../types';
+import { theme } from '../config/theme';
 
 interface DepartureAdvisoryCardProps {
   plan: ScheduledDeparturePlan | null;
@@ -19,7 +20,7 @@ export const DepartureAdvisoryCard: React.FC<DepartureAdvisoryCardProps> = ({
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#6366F1" />
+        <ActivityIndicator size="small" color={theme.colors.primary} />
         <Text style={styles.loadingText}>
           Synthesizing phone GPS, live traffic, rain forecast, and Gemini AI reasoning...
         </Text>
@@ -30,8 +31,8 @@ export const DepartureAdvisoryCard: React.FC<DepartureAdvisoryCardProps> = ({
   if (!plan) {
     return (
       <View style={styles.emptyContainer}>
-        <Ionicons name="compass-outline" size={36} color="#475569" />
-        <Text style={styles.emptyText}>Select an upcoming event above to run Gemini context departure analysis.</Text>
+        <Ionicons name="compass-outline" size={28} color={theme.colors.textMuted} />
+        <Text style={styles.emptyText}>Select an upcoming event above to run Gemini departure analysis.</Text>
       </View>
     );
   }
@@ -43,14 +44,14 @@ export const DepartureAdvisoryCard: React.FC<DepartureAdvisoryCardProps> = ({
   const getTrafficColor = (condition: string) => {
     switch (condition) {
       case 'LIGHT':
-        return '#10B981';
+        return theme.colors.success;
       case 'MODERATE':
-        return '#F59E0B';
+        return theme.colors.warning;
       case 'HEAVY':
       case 'SEVERE':
-        return '#EF4444';
+        return theme.colors.danger;
       default:
-        return '#6366F1';
+        return theme.colors.primary;
     }
   };
 
@@ -58,13 +59,11 @@ export const DepartureAdvisoryCard: React.FC<DepartureAdvisoryCardProps> = ({
     <View style={styles.container}>
       {/* Destination & Departure Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.subTitle}>DESTINATION ADVISORY</Text>
-          <Text style={styles.destinationTitle}>{plan.eventTitle}</Text>
-          <Text style={styles.destinationAddress} numberOfLines={1}>
-            📍 {plan.destination}
-          </Text>
-        </View>
+        <Text style={styles.subTitle}>DESTINATION ADVISORY</Text>
+        <Text style={styles.destinationTitle}>{plan.eventTitle}</Text>
+        <Text style={styles.destinationAddress} numberOfLines={1}>
+          📍 {plan.destination}
+        </Text>
       </View>
 
       {/* Recommended Departure Highlight Banner */}
@@ -72,11 +71,11 @@ export const DepartureAdvisoryCard: React.FC<DepartureAdvisoryCardProps> = ({
         <View style={styles.departureBannerLeft}>
           <Text style={styles.departureLabel}>RECOMMENDED DEPARTURE</Text>
           <Text style={styles.departureTime}>{departureTimeString}</Text>
-          <Text style={styles.eventTimeNote}>To arrive safely before {eventStartTimeString}</Text>
+          <Text style={styles.eventTimeNote}>To arrive before {eventStartTimeString}</Text>
         </View>
 
         <View style={styles.bufferBadge}>
-          <MaterialCommunityIcons name="clock-fast" size={16} color="#FEF08A" />
+          <MaterialCommunityIcons name="clock-fast" size={14} color={theme.colors.warningText} />
           <Text style={styles.bufferBadgeText}>+{plan.analysis.departureBufferMinutes}m Buffer</Text>
         </View>
       </View>
@@ -88,8 +87,8 @@ export const DepartureAdvisoryCard: React.FC<DepartureAdvisoryCardProps> = ({
           <View style={styles.metricCardHeader}>
             <MaterialCommunityIcons
               name={plan.weather.hasRain ? 'weather-pouring' : 'weather-partly-cloudy'}
-              size={20}
-              color={plan.weather.hasRain ? '#38BDF8' : '#FBBF24'}
+              size={16}
+              color={plan.weather.hasRain ? theme.colors.info : theme.colors.warning}
             />
             <Text style={styles.metricCardTitle}>Weather</Text>
           </View>
@@ -103,14 +102,14 @@ export const DepartureAdvisoryCard: React.FC<DepartureAdvisoryCardProps> = ({
               <Text style={styles.alertTagText}>🌧️ Rain ({plan.weather.precipitationProbability}%)</Text>
             </View>
           ) : (
-            <Text style={styles.metricSubText}>No precipitation</Text>
+            <Text style={styles.metricSubText}>Clear conditions</Text>
           )}
         </View>
 
         {/* Live Traffic Card */}
         <View style={styles.metricCard}>
           <View style={styles.metricCardHeader}>
-            <Ionicons name="car-sport" size={20} color={getTrafficColor(plan.traffic.trafficCondition)} />
+            <Ionicons name="car-sport" size={16} color={getTrafficColor(plan.traffic.trafficCondition)} />
             <Text style={styles.metricCardTitle}>Live Traffic</Text>
           </View>
           <Text style={styles.metricMainValue}>{plan.traffic.durationInTrafficMinutes} min</Text>
@@ -119,8 +118,8 @@ export const DepartureAdvisoryCard: React.FC<DepartureAdvisoryCardProps> = ({
           </Text>
 
           {plan.traffic.trafficDelayMinutes > 0 ? (
-            <View style={[styles.alertTag, { backgroundColor: '#7F1D1D40' }]}>
-              <Text style={[styles.alertTagText, { color: '#FCA5A5' }]}>
+            <View style={[styles.alertTag, { backgroundColor: theme.colors.dangerLight }]}>
+              <Text style={[styles.alertTagText, { color: theme.colors.dangerText }]}>
                 +{plan.traffic.trafficDelayMinutes}m Traffic Delay
               </Text>
             </View>
@@ -133,7 +132,7 @@ export const DepartureAdvisoryCard: React.FC<DepartureAdvisoryCardProps> = ({
       {/* Context Awareness Reason Box */}
       <View style={styles.contextBox}>
         <View style={styles.contextHeader}>
-          <MaterialCommunityIcons name="brain" size={18} color="#A78BFA" />
+          <MaterialCommunityIcons name="brain" size={14} color={theme.colors.primary} />
           <Text style={styles.contextHeaderTitle}>Gemini Context Awareness</Text>
         </View>
 
@@ -143,7 +142,7 @@ export const DepartureAdvisoryCard: React.FC<DepartureAdvisoryCardProps> = ({
           <View style={styles.reasonsList}>
             {plan.analysis.reasons.map((reason, index) => (
               <View key={index} style={styles.reasonItem}>
-                <Ionicons name="alert-circle-outline" size={14} color="#818CF8" />
+                <Ionicons name="checkmark-circle-outline" size={12} color={theme.colors.primary} />
                 <Text style={styles.reasonItemText}>{reason}</Text>
               </View>
             ))}
@@ -159,9 +158,9 @@ export const DepartureAdvisoryCard: React.FC<DepartureAdvisoryCardProps> = ({
           activeOpacity={0.8}
         >
           <Ionicons
-            name={plan.isScheduled ? 'checkmark-circle' : 'notifications'}
-            size={18}
-            color="#FFFFFF"
+            name={plan.isScheduled ? 'checkmark-circle' : 'notifications-outline'}
+            size={16}
+            color={theme.colors.textInverse}
           />
           <Text style={styles.scheduleBtnText}>
             {plan.isScheduled ? 'Alert Scheduled' : 'Schedule Android Alert'}
@@ -173,7 +172,7 @@ export const DepartureAdvisoryCard: React.FC<DepartureAdvisoryCardProps> = ({
           onPress={onSendTestNotification}
           activeOpacity={0.8}
         >
-          <Ionicons name="phone-portrait-outline" size={16} color="#CBD5E1" />
+          <Ionicons name="phone-portrait-outline" size={14} color={theme.colors.textSecondary} />
           <Text style={styles.testNotifBtnText}>Test Alert</Text>
         </TouchableOpacity>
       </View>
@@ -183,243 +182,252 @@ export const DepartureAdvisoryCard: React.FC<DepartureAdvisoryCardProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#0F172A',
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: theme.colors.surface,
+    borderRadius: 14,
+    padding: 13,
     marginHorizontal: 16,
-    marginTop: 16,
+    marginTop: 12,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: theme.colors.border,
+    ...theme.shadows.card,
   },
   loadingContainer: {
-    backgroundColor: '#0F172A',
-    borderRadius: 16,
-    padding: 32,
+    backgroundColor: theme.colors.surface,
+    borderRadius: 14,
+    padding: 24,
     marginHorizontal: 16,
-    marginTop: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loadingText: {
-    color: '#94A3B8',
-    fontSize: 13,
     marginTop: 12,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  emptyContainer: {
-    backgroundColor: '#0F172A',
-    borderRadius: 16,
-    padding: 28,
-    marginHorizontal: 16,
-    marginTop: 16,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: theme.colors.border,
+    ...theme.shadows.card,
+  },
+  loadingText: {
+    color: theme.colors.textSecondary,
+    fontSize: 12,
+    marginTop: 10,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  emptyContainer: {
+    backgroundColor: theme.colors.surface,
+    borderRadius: 14,
+    padding: 20,
+    marginHorizontal: 16,
+    marginTop: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     borderStyle: 'dashed',
   },
   emptyText: {
-    color: '#64748B',
-    fontSize: 13,
-    marginTop: 8,
+    color: theme.colors.textMuted,
+    fontSize: 12,
+    marginTop: 6,
     textAlign: 'center',
   },
   header: {
-    marginBottom: 12,
+    marginBottom: 10,
   },
   subTitle: {
-    color: '#6366F1',
-    fontSize: 10,
+    color: theme.colors.primary,
+    fontSize: 9.5,
     fontWeight: '700',
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
   },
   destinationTitle: {
-    color: '#F8FAFC',
-    fontSize: 18,
+    color: theme.colors.textPrimary,
+    fontSize: 16,
     fontWeight: '700',
     marginTop: 2,
   },
   destinationAddress: {
-    color: '#94A3B8',
-    fontSize: 12,
+    color: theme.colors.textSecondary,
+    fontSize: 11.5,
     marginTop: 2,
   },
   departureBanner: {
-    backgroundColor: '#1E1B4B',
-    borderRadius: 12,
-    padding: 14,
+    backgroundColor: theme.colors.surfaceSubtle,
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     borderWidth: 1,
-    borderColor: '#4338CA',
-    marginBottom: 14,
+    borderColor: theme.colors.border,
+    marginBottom: 10,
   },
   departureBannerLeft: {
     flex: 1,
   },
   departureLabel: {
-    color: '#A5B4FC',
-    fontSize: 10,
+    color: theme.colors.textMuted,
+    fontSize: 9.5,
     fontWeight: '700',
     letterSpacing: 0.5,
   },
   departureTime: {
-    color: '#FFFFFF',
-    fontSize: 26,
+    color: theme.colors.textPrimary,
+    fontSize: 22,
     fontWeight: '800',
-    marginTop: 2,
+    marginTop: 1,
   },
   eventTimeNote: {
-    color: '#CBD5E1',
-    fontSize: 11,
-    marginTop: 2,
+    color: theme.colors.textSecondary,
+    fontSize: 10.5,
+    marginTop: 1,
   },
   bufferBadge: {
-    backgroundColor: '#713F12',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
+    backgroundColor: theme.colors.warningLight,
+    borderWidth: 1,
+    borderColor: theme.colors.warningBorder,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
   },
   bufferBadgeText: {
-    color: '#FEF08A',
-    fontSize: 11,
+    color: theme.colors.warningText,
+    fontSize: 10.5,
     fontWeight: '700',
   },
   metricsRow: {
     flexDirection: 'row',
-    gap: 10,
-    marginBottom: 14,
+    gap: 8,
+    marginBottom: 10,
   },
   metricCard: {
     flex: 1,
-    backgroundColor: '#1E293B',
-    padding: 12,
-    borderRadius: 12,
+    backgroundColor: theme.colors.surfaceSubtle,
+    padding: 10,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: theme.colors.border,
   },
   rainBorder: {
-    borderColor: '#0284C7',
-    backgroundColor: '#0C2B4B20',
+    borderColor: theme.colors.infoBorder,
+    backgroundColor: theme.colors.infoLight,
   },
   metricCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginBottom: 6,
+    gap: 5,
+    marginBottom: 4,
   },
   metricCardTitle: {
-    color: '#94A3B8',
-    fontSize: 12,
+    color: theme.colors.textSecondary,
+    fontSize: 11,
     fontWeight: '600',
   },
   metricMainValue: {
-    color: '#F8FAFC',
-    fontSize: 18,
+    color: theme.colors.textPrimary,
+    fontSize: 16,
     fontWeight: '700',
   },
   metricStatusText: {
-    color: '#CBD5E1',
-    fontSize: 11,
-    marginTop: 2,
+    color: theme.colors.textSecondary,
+    fontSize: 10.5,
+    marginTop: 1,
   },
   metricSubText: {
-    color: '#64748B',
+    color: theme.colors.textMuted,
     fontSize: 10,
-    marginTop: 4,
+    marginTop: 3,
   },
   alertTag: {
-    backgroundColor: '#0369A140',
+    backgroundColor: theme.colors.infoLight,
     paddingHorizontal: 6,
-    paddingVertical: 3,
+    paddingVertical: 2,
     borderRadius: 4,
-    marginTop: 6,
+    marginTop: 4,
     alignSelf: 'flex-start',
   },
   alertTagText: {
-    color: '#7DD3FC',
-    fontSize: 10,
+    color: theme.colors.infoText,
+    fontSize: 9.5,
     fontWeight: '600',
   },
   contextBox: {
-    backgroundColor: '#18182E',
-    borderRadius: 12,
-    padding: 14,
+    backgroundColor: theme.colors.primaryLight,
+    borderRadius: 10,
+    padding: 10,
     borderWidth: 1,
-    borderColor: '#2E2856',
-    marginBottom: 14,
+    borderColor: theme.colors.primaryBorder,
+    marginBottom: 10,
   },
   contextHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginBottom: 8,
+    gap: 5,
+    marginBottom: 5,
   },
   contextHeaderTitle: {
-    color: '#C4B5FD',
-    fontSize: 12,
+    color: theme.colors.primaryDark,
+    fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 0.3,
+    letterSpacing: 0.2,
   },
   explanationText: {
-    color: '#E2E8F0',
-    fontSize: 13,
-    lineHeight: 19,
+    color: theme.colors.textPrimary,
+    fontSize: 12,
+    lineHeight: 17,
     fontWeight: '500',
   },
   reasonsList: {
-    marginTop: 10,
-    gap: 6,
+    marginTop: 8,
+    gap: 4,
   },
   reasonItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   reasonItemText: {
-    color: '#94A3B8',
-    fontSize: 11,
+    color: theme.colors.textSecondary,
+    fontSize: 10.5,
     flex: 1,
   },
   actionsRow: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
   },
   scheduleBtn: {
     flex: 2,
-    backgroundColor: '#6366F1',
+    backgroundColor: theme.colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: 10,
+    paddingVertical: 10,
+    borderRadius: 8,
     gap: 6,
   },
   scheduledBtn: {
-    backgroundColor: '#059669',
+    backgroundColor: theme.colors.success,
   },
   scheduleBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
+    color: theme.colors.textInverse,
+    fontSize: 12.5,
     fontWeight: '700',
   },
   testNotifBtn: {
     flex: 1,
-    backgroundColor: '#1E293B',
+    backgroundColor: theme.colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: 10,
+    paddingVertical: 10,
+    borderRadius: 8,
     gap: 4,
   },
   testNotifBtnText: {
-    color: '#E2E8F0',
+    color: theme.colors.textSecondary,
     fontSize: 12,
     fontWeight: '600',
   },

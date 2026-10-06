@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { CalendarEvent } from '../types';
+import { theme } from '../config/theme';
 
 interface EventCardProps {
   event: CalendarEvent;
@@ -21,16 +22,16 @@ export const EventCard: React.FC<EventCardProps> = ({ event, isSelected, onSelec
       activeOpacity={0.8}
     >
       <View style={styles.topRow}>
-        <View style={styles.timeTag}>
-          <Ionicons name="time-outline" size={12} color="#6366F1" />
-          <Text style={styles.timeText}>
+        <View style={[styles.timeTag, isSelected && styles.selectedTimeTag]}>
+          <Ionicons name="time-outline" size={11} color={isSelected ? theme.colors.primaryText : theme.colors.primary} />
+          <Text style={[styles.timeText, isSelected && styles.selectedTimeText]}>
             {dateString} • {timeString}
           </Text>
         </View>
 
         {isSelected && (
           <View style={styles.activeBadge}>
-            <Text style={styles.activeBadgeText}>Selected</Text>
+            <Text style={styles.activeBadgeText}>ACTIVE</Text>
           </View>
         )}
       </View>
@@ -40,7 +41,7 @@ export const EventCard: React.FC<EventCardProps> = ({ event, isSelected, onSelec
       </Text>
 
       <View style={styles.locationRow}>
-        <Ionicons name="location-sharp" size={14} color="#EF4444" />
+        <Ionicons name="location-sharp" size={12} color={theme.colors.textMuted} />
         <Text style={styles.locationText} numberOfLines={1}>
           {event.location || 'Destination not specified'}
         </Text>
@@ -51,63 +52,73 @@ export const EventCard: React.FC<EventCardProps> = ({ event, isSelected, onSelec
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#0F172A',
+    backgroundColor: theme.colors.surface,
     borderRadius: 12,
-    padding: 14,
-    marginRight: 12,
-    width: 260,
+    padding: 11,
+    marginRight: 10,
+    width: 235,
     borderWidth: 1,
-    borderColor: '#1E293B',
+    borderColor: theme.colors.border,
+    ...theme.shadows.card,
   },
   selectedContainer: {
-    borderColor: '#6366F1',
-    backgroundColor: '#1E1B4B',
+    borderColor: theme.colors.primary,
+    borderWidth: 1.5,
+    backgroundColor: '#FFFFFF',
   },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 7,
   },
   timeTag: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1E293B',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    backgroundColor: theme.colors.surfaceMuted,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 5,
     gap: 4,
   },
+  selectedTimeTag: {
+    backgroundColor: theme.colors.primaryLight,
+  },
   timeText: {
-    color: '#94A3B8',
-    fontSize: 11,
+    color: theme.colors.textSecondary,
+    fontSize: 10.5,
     fontWeight: '600',
   },
+  selectedTimeText: {
+    color: theme.colors.primaryText,
+  },
   activeBadge: {
-    backgroundColor: '#4F46E5',
+    backgroundColor: theme.colors.primary,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
   },
   activeBadgeText: {
-    color: '#EEF2FF',
-    fontSize: 10,
-    fontWeight: '700',
+    color: theme.colors.textInverse,
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.4,
   },
   title: {
-    color: '#F8FAFC',
-    fontSize: 15,
+    color: theme.colors.textPrimary,
+    fontSize: 13.5,
     fontWeight: '700',
-    marginBottom: 8,
+    marginBottom: 6,
+    lineHeight: 18,
   },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 4,
   },
   locationText: {
-    color: '#CBD5E1',
-    fontSize: 12,
+    color: theme.colors.textSecondary,
+    fontSize: 11,
     flex: 1,
   },
 });

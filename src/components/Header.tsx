@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { UserProfile } from '../types';
+import { theme } from '../config/theme';
 
 interface HeaderProps {
   user: UserProfile;
@@ -30,11 +31,11 @@ export const Header: React.FC<HeaderProps> = ({ user, onOpenSettings, onLogout }
 
       <View style={styles.actions}>
         <TouchableOpacity style={styles.iconButton} onPress={onOpenSettings} activeOpacity={0.7}>
-          <Ionicons name="settings-outline" size={20} color="#F1F5F9" />
+          <Ionicons name="settings-outline" size={17} color={theme.colors.textSecondary} />
         </TouchableOpacity>
 
         <TouchableOpacity style={[styles.iconButton, styles.logoutButton]} onPress={onLogout} activeOpacity={0.7}>
-          <Ionicons name="log-out-outline" size={20} color="#EF4444" />
+          <Ionicons name="log-out-outline" size={17} color={theme.colors.danger} />
         </TouchableOpacity>
       </View>
     </View>
@@ -47,10 +48,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: '#0F172A',
+    paddingVertical: 10,
+    backgroundColor: theme.colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#1E293B',
+    borderBottomColor: theme.colors.border,
   },
   left: {
     flexDirection: 'row',
@@ -58,38 +59,41 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 2,
-    borderColor: '#6366F1',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1.5,
+    borderColor: theme.colors.primaryBorder,
   },
   avatarFallback: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#6366F1',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: theme.colors.primaryLight,
+    borderWidth: 1,
+    borderColor: theme.colors.primaryBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarText: {
-    color: '#FFFFFF',
+    color: theme.colors.primary,
     fontWeight: '700',
-    fontSize: 16,
+    fontSize: 14,
   },
   userInfo: {
-    marginLeft: 12,
+    marginLeft: 10,
     flex: 1,
   },
   appName: {
-    color: '#F8FAFC',
-    fontSize: 16,
+    color: theme.colors.textPrimary,
+    fontSize: 15,
     fontWeight: '700',
-    letterSpacing: 0.3,
+    letterSpacing: -0.2,
   },
   userEmail: {
-    color: '#94A3B8',
-    fontSize: 12,
+    color: theme.colors.textMuted,
+    fontSize: 11.5,
+    marginTop: 0.5,
   },
   actions: {
     flexDirection: 'row',
@@ -97,14 +101,17 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   iconButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#1E293B',
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: theme.colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   logoutButton: {
-    backgroundColor: '#2D1B28',
+    backgroundColor: theme.colors.dangerLight,
+    borderColor: theme.colors.dangerBorder,
   },
 });

@@ -9,6 +9,7 @@ import { SettingsModal } from './src/components/SettingsModal';
 import { UserProfile, AppSettings } from './src/types';
 import { getStoredUser, saveStoredUser } from './src/services/storage';
 import { initializeNotifications } from './src/services/notifications';
+import { theme } from './src/config/theme';
 
 export default function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -46,8 +47,8 @@ export default function App() {
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#6366F1" />
-        <StatusBar style="light" />
+        <ActivityIndicator size="large" color={theme.colors.primary} />
+        <StatusBar style="dark" />
       </View>
     );
   }
@@ -55,7 +56,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-        <StatusBar style="light" />
+        <StatusBar style="dark" />
         {user ? (
           <HomeScreen user={user} onLogout={handleLogout} />
         ) : (
@@ -80,11 +81,11 @@ export default function App() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0B0F19',
+    backgroundColor: theme.colors.background,
   },
   loadingContainer: {
     flex: 1,
-    backgroundColor: '#0B0F19',
+    backgroundColor: theme.colors.background,
     alignItems: 'center',
     justifyContent: 'center',
   },

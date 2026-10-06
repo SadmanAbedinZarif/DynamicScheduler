@@ -13,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { AppSettings } from '../types';
 import { getStoredSettings, saveStoredSettings } from '../services/storage';
+import { theme } from '../config/theme';
 
 interface SettingsModalProps {
   visible: boolean;
@@ -71,41 +72,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
         <View style={styles.modalContent}>
           <View style={styles.header}>
             <Text style={styles.headerTitle}>API Keys & Settings</Text>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={20} color="#94A3B8" />
+            <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.7}>
+              <Ionicons name="close" size={16} color={theme.colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
           <ScrollView style={styles.form} showsVerticalScrollIndicator={false}>
             <Text style={styles.sectionSubtitle}>
-              Configure your API keys below or leave blank to utilize built-in test & demo engines.
+              Configure custom API keys or leave blank to utilize built-in test & demo engines.
             </Text>
 
-            {/* Gemini AI is pre-configured securely via environment and hidden from UI */}
-            <View style={styles.secureCard}>
+            {/* Gemini AI Status Card */}
+            <View style={styles.secureCardGemini}>
               <View style={styles.secureCardHeader}>
-                <Ionicons name="shield-checkmark" size={16} color="#10B981" />
-                <Text style={styles.secureCardTitle}>Gemini AI Intelligence</Text>
-                <View style={styles.activePill}>
+                <Ionicons name="shield-checkmark" size={15} color={theme.colors.success} />
+                <Text style={styles.secureCardTitleGemini}>Gemini AI Commute Intelligence</Text>
+                <View style={styles.activePillGemini}>
                   <Text style={styles.activePillText}>ACTIVE</Text>
                 </View>
               </View>
-              <Text style={styles.secureCardDesc}>
-                Pre-configured securely in the environment. Handles welcome greetings and context-aware departure alerts.
+              <Text style={styles.secureCardDescGemini}>
+                Pre-configured in environment. Synthesizes welcome greetings and context-aware departure alerts.
               </Text>
             </View>
 
-            {/* Google Maps API is pre-configured securely via environment and hidden from UI */}
-            <View style={[styles.secureCard, { borderColor: '#0284C750', backgroundColor: '#0369A120' }]}>
+            {/* Google Maps Status Card */}
+            <View style={styles.secureCardMaps}>
               <View style={styles.secureCardHeader}>
-                <Ionicons name="map" size={16} color="#38BDF8" />
-                <Text style={[styles.secureCardTitle, { color: '#38BDF8' }]}>Google Maps & Live Traffic</Text>
-                <View style={[styles.activePill, { backgroundColor: '#0284C7' }]}>
+                <Ionicons name="map" size={15} color={theme.colors.info} />
+                <Text style={styles.secureCardTitleMaps}>Google Maps & Traffic Engine</Text>
+                <View style={styles.activePillMaps}>
                   <Text style={styles.activePillText}>ACTIVE</Text>
                 </View>
               </View>
-              <Text style={[styles.secureCardDesc, { color: '#BAE6FD' }]}>
-                Pre-configured securely in the environment. Computes live road bottlenecks, transit distances, and traffic delays.
+              <Text style={styles.secureCardDescMaps}>
+                Pre-configured in environment. Computes live bottlenecks, transit distances, and traffic delays.
               </Text>
             </View>
 
@@ -116,7 +117,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
                 value={supabaseUrl}
                 onChangeText={setSupabaseUrl}
                 placeholder="https://your-project.supabase.co"
-                placeholderTextColor="#475569"
+                placeholderTextColor={theme.colors.textMuted}
                 autoCapitalize="none"
               />
             </View>
@@ -128,7 +129,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
                 value={supabaseAnonKey}
                 onChangeText={setSupabaseAnonKey}
                 placeholder="eyJhbGciOi..."
-                placeholderTextColor="#475569"
+                placeholderTextColor={theme.colors.textMuted}
                 secureTextEntry
               />
             </View>
@@ -140,7 +141,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
                 value={openWeatherApiKey}
                 onChangeText={setOpenWeatherApiKey}
                 placeholder="Leave blank for built-in Open-Meteo"
-                placeholderTextColor="#475569"
+                placeholderTextColor={theme.colors.textMuted}
                 secureTextEntry
               />
               <Text style={styles.hint}>Built-in Open-Meteo handles precipitation if left empty.</Text>
@@ -154,19 +155,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
                 onChangeText={setBufferMinutes}
                 keyboardType="numeric"
                 placeholder="15"
-                placeholderTextColor="#475569"
+                placeholderTextColor={theme.colors.textMuted}
               />
             </View>
 
-            <View style={{ height: 20 }} />
+            <View style={{ height: 16 }} />
           </ScrollView>
 
           <View style={styles.footer}>
-            <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
+            <TouchableOpacity style={styles.cancelBtn} onPress={onClose} activeOpacity={0.7}>
               <Text style={styles.cancelBtnText}>Cancel</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.saveBtn} onPress={handleSave} disabled={saving}>
+            <TouchableOpacity style={styles.saveBtn} onPress={handleSave} disabled={saving} activeOpacity={0.85}>
               <Text style={styles.saveBtnText}>{saving ? 'Saving...' : 'Save Settings'}</Text>
             </TouchableOpacity>
           </View>
@@ -179,132 +180,171 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#0F172A',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 16,
-    paddingHorizontal: 20,
-    paddingBottom: 24,
+    backgroundColor: theme.colors.surface,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingTop: 14,
+    paddingHorizontal: 18,
+    paddingBottom: 22,
     maxHeight: '90%',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    ...theme.shadows.modal,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingBottom: 14,
+    paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#1E293B',
+    borderBottomColor: theme.colors.border,
   },
   headerTitle: {
-    color: '#F8FAFC',
-    fontSize: 18,
+    color: theme.colors.textPrimary,
+    fontSize: 16,
     fontWeight: '700',
   },
   closeBtn: {
-    padding: 6,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: theme.colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   form: {
-    marginTop: 12,
+    marginTop: 10,
   },
   sectionSubtitle: {
-    color: '#94A3B8',
-    fontSize: 12,
-    marginBottom: 16,
-    lineHeight: 18,
+    color: theme.colors.textSecondary,
+    fontSize: 11.5,
+    marginBottom: 12,
+    lineHeight: 16,
   },
   inputGroup: {
-    marginBottom: 14,
+    marginBottom: 12,
   },
   label: {
-    color: '#CBD5E1',
-    fontSize: 12,
-    fontWeight: '600',
-    marginBottom: 6,
+    color: theme.colors.textPrimary,
+    fontSize: 11.5,
+    fontWeight: '700',
+    marginBottom: 4,
   },
   input: {
-    backgroundColor: '#1E293B',
+    backgroundColor: theme.colors.surfaceSubtle,
     borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    color: '#F8FAFC',
-    fontSize: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    color: theme.colors.textPrimary,
+    fontSize: 13,
     borderWidth: 1,
-    borderColor: '#334155',
+    borderColor: theme.colors.border,
   },
   hint: {
-    color: '#64748B',
-    fontSize: 11,
-    marginTop: 4,
+    color: theme.colors.textMuted,
+    fontSize: 10.5,
+    marginTop: 3,
   },
-  secureCard: {
-    backgroundColor: '#064E3B25',
+  secureCardGemini: {
+    backgroundColor: theme.colors.successLight,
     borderWidth: 1,
-    borderColor: '#05966950',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 16,
+    borderColor: theme.colors.successBorder,
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 10,
+  },
+  secureCardMaps: {
+    backgroundColor: theme.colors.infoLight,
+    borderWidth: 1,
+    borderColor: theme.colors.infoBorder,
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 12,
   },
   secureCardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
+    gap: 6,
+    marginBottom: 3,
   },
-  secureCardTitle: {
-    color: '#34D399',
-    fontSize: 13,
+  secureCardTitleGemini: {
+    color: theme.colors.successText,
+    fontSize: 12,
     fontWeight: '700',
     flex: 1,
   },
-  activePill: {
-    backgroundColor: '#059669',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+  secureCardTitleMaps: {
+    color: theme.colors.infoText,
+    fontSize: 12,
+    fontWeight: '700',
+    flex: 1,
+  },
+  activePillGemini: {
+    backgroundColor: theme.colors.success,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 4,
+  },
+  activePillMaps: {
+    backgroundColor: theme.colors.info,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
     borderRadius: 4,
   },
   activePillText: {
-    color: '#ECFDF5',
-    fontSize: 9,
+    color: theme.colors.textInverse,
+    fontSize: 8.5,
     fontWeight: '800',
     letterSpacing: 0.5,
   },
-  secureCardDesc: {
-    color: '#A7F3D0',
-    fontSize: 11,
-    lineHeight: 16,
+  secureCardDescGemini: {
+    color: theme.colors.successText,
+    fontSize: 10.5,
+    lineHeight: 15,
+  },
+  secureCardDescMaps: {
+    color: theme.colors.infoText,
+    fontSize: 10.5,
+    lineHeight: 15,
   },
   footer: {
     flexDirection: 'row',
-    gap: 12,
-    marginTop: 16,
+    gap: 10,
+    marginTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#1E293B',
-    paddingTop: 14,
+    borderTopColor: theme.colors.border,
+    paddingTop: 12,
   },
   cancelBtn: {
     flex: 1,
-    backgroundColor: '#1E293B',
-    paddingVertical: 12,
+    backgroundColor: theme.colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    paddingVertical: 10,
     borderRadius: 8,
     alignItems: 'center',
   },
   cancelBtnText: {
-    color: '#94A3B8',
+    color: theme.colors.textSecondary,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   saveBtn: {
     flex: 1,
-    backgroundColor: '#6366F1',
-    paddingVertical: 12,
+    backgroundColor: theme.colors.primary,
+    paddingVertical: 10,
     borderRadius: 8,
     alignItems: 'center',
   },
   saveBtnText: {
-    color: '#FFFFFF',
+    color: theme.colors.textInverse,
+    fontSize: 12.5,
     fontWeight: '700',
   },
 });

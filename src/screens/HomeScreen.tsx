@@ -22,6 +22,7 @@ import { generateGeminiWelcomeGreeting } from '../services/gemini';
 import { orchestrateDeparturePlan } from '../services/orchestrator';
 import { sendImmediateTestAlert } from '../services/notifications';
 import { signOutUser } from '../services/supabase';
+import { theme } from '../config/theme';
 
 interface HomeScreenProps {
   user: UserProfile;
@@ -192,8 +193,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={handleRefresh}
-            tintColor="#6366F1"
-            colors={['#6366F1']}
+            tintColor={theme.colors.primary}
+            colors={[theme.colors.primary]}
           />
         }
       >
@@ -262,7 +263,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0B0F19',
+    backgroundColor: theme.colors.background,
   },
   content: {
     flex: 1,
@@ -272,29 +273,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginHorizontal: 16,
-    marginTop: 20,
-    marginBottom: 10,
+    marginTop: 14,
+    marginBottom: 8,
   },
   sectionTitle: {
-    color: '#F8FAFC',
-    fontSize: 16,
+    color: theme.colors.textPrimary,
+    fontSize: 14,
     fontWeight: '700',
   },
   sectionBadge: {
-    color: '#818CF8',
-    fontSize: 12,
-    fontWeight: '600',
-    backgroundColor: '#1E1B4B',
-    paddingHorizontal: 8,
+    color: theme.colors.primaryDark,
+    fontSize: 11,
+    fontWeight: '700',
+    backgroundColor: theme.colors.primaryLight,
+    borderWidth: 1,
+    borderColor: theme.colors.primaryBorder,
+    paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 12,
+    borderRadius: 6,
   },
   eventsListContent: {
     paddingHorizontal: 16,
+    paddingBottom: 2,
   },
   emptyEventsText: {
-    color: '#64748B',
-    fontSize: 13,
-    paddingVertical: 12,
+    color: theme.colors.textMuted,
+    fontSize: 12,
+    paddingVertical: 8,
   },
 });

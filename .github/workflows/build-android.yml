@@ -45,7 +45,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v3
 
       - name: 🔨 Generate Android Native Prebuild
-        run: npx expo prebuild --platform android --clean
+        run: npx expo prebuild --platform android --clean --no-install
 
       - name: 🔑 Make gradlew executable
         run: chmod +x android/gradlew
@@ -55,9 +55,21 @@ jobs:
           cd android
           ./gradlew assembleDebug --no-daemon --stacktrace
 
+      - name: 🔍 Verify APK output
+        run: |
+          ls -lh android/app/build/outputs/apk/debug/
+
       - name: 📤 Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: DynamicScheduler-Debug-APK
           path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
           retention-days: 14
+
+      - name: 📋 Summary
+        run: |
+          echo "### 📱 Android APK Build Complete!" >> $GITHUB_STEP_SUMMARY
+          echo "The debug APK was built and uploaded successfully." >> $GITHUB_STEP_SUMMARY
+          echo "- **Artifact:** \`DynamicScheduler-Debug-APK\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Direct Run URL:** [View Run & Download Artifact](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})" >> $GITHUB_STEP_SUMMARY
