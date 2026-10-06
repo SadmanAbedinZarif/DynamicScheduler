@@ -1,0 +1,86 @@
+export interface UserProfile {
+  id: string;
+  email: string;
+  name: string;
+  avatarUrl?: string;
+  googleAccessToken?: string;
+}
+
+export interface Coordinates {
+  latitude: number;
+  longitude: number;
+  address?: string;
+}
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  description?: string;
+  start: string; // ISO string
+  end: string;   // ISO string
+  location?: string; // Destination string or address
+  coordinates?: Coordinates;
+  isAllDay?: boolean;
+}
+
+export interface WeatherCondition {
+  locationName: string;
+  temperatureC: number;
+  temperatureF: number;
+  condition: string;
+  hasRain: boolean;
+  precipitationProbability: number; // 0 - 100
+  rainIntensityMm?: number;
+  windSpeedKmh: number;
+  weatherIcon?: string;
+  summary: string;
+}
+
+export interface TrafficRouteInfo {
+  origin: string;
+  destination: string;
+  distanceKm: number;
+  distanceMiles: number;
+  durationMinutes: number;
+  durationInTrafficMinutes: number;
+  trafficDelayMinutes: number;
+  trafficCondition: 'LIGHT' | 'MODERATE' | 'HEAVY' | 'SEVERE';
+  routeSummary: string;
+}
+
+export interface GeminiContextAnalysis {
+  welcomeGreeting: string;
+  eventSummary: string;
+  recommendedDepartureTime: string; // ISO string
+  advanceNoticeMinutes: number; // e.g. 25 minutes before event
+  departureBufferMinutes: number; // extra time added due to rain/traffic
+  urgencyLevel: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  reasons: string[];
+  contextAwareExplanation: string; // e.g., "Depart 20 mins early because heavy rain is causing a 12-min traffic bottleneck on Main Street."
+  notificationTitle: string;
+  notificationBody: string;
+}
+
+export interface ScheduledDeparturePlan {
+  id: string;
+  eventId: string;
+  eventTitle: string;
+  destination: string;
+  eventStartTime: string;
+  calculatedDepartureTime: string;
+  alertNotificationTime: string;
+  analysis: GeminiContextAnalysis;
+  weather: WeatherCondition;
+  traffic: TrafficRouteInfo;
+  isScheduled: boolean;
+  notificationId?: string;
+}
+
+export interface AppSettings {
+  supabaseUrl: string;
+  supabaseAnonKey: string;
+  geminiApiKey: string;
+  googleMapsApiKey: string;
+  openWeatherApiKey: string;
+  advanceNoticeBufferMinutes: number; // default extra buffer
+}
