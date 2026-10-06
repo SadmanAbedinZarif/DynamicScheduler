@@ -6,7 +6,13 @@ export const getStoredSettings = async (): Promise<AppSettings> => {
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEYS.APP_SETTINGS);
     if (!raw) return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      geminiApiKey: parsed.geminiApiKey || DEFAULT_SETTINGS.geminiApiKey,
+      googleMapsApiKey: parsed.googleMapsApiKey || DEFAULT_SETTINGS.googleMapsApiKey,
+    };
   } catch (error) {
     console.warn('Failed to load settings from storage, using defaults:', error);
     return DEFAULT_SETTINGS;

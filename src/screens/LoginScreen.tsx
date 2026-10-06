@@ -150,7 +150,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
 
         <TouchableOpacity style={styles.configBtn} onPress={onOpenSettings} activeOpacity={0.7}>
           <Ionicons name="key-outline" size={14} color="#94A3B8" />
-          <Text style={styles.configBtnText}>Configure API Keys (Gemini / Maps / Supabase)</Text>
+          <Text style={styles.configBtnText}>Configure Credentials & Settings</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>

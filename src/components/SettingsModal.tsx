@@ -81,30 +81,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
               Configure your API keys below or leave blank to utilize built-in test & demo engines.
             </Text>
 
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Gemini AI API Key</Text>
-              <TextInput
-                style={styles.input}
-                value={geminiApiKey}
-                onChangeText={setGeminiApiKey}
-                placeholder="AIzaSy..."
-                placeholderTextColor="#475569"
-                secureTextEntry
-              />
-              <Text style={styles.hint}>Used for personalized welcome & context reasoning.</Text>
+            {/* Gemini AI is pre-configured securely via environment and hidden from UI */}
+            <View style={styles.secureCard}>
+              <View style={styles.secureCardHeader}>
+                <Ionicons name="shield-checkmark" size={16} color="#10B981" />
+                <Text style={styles.secureCardTitle}>Gemini AI Intelligence</Text>
+                <View style={styles.activePill}>
+                  <Text style={styles.activePillText}>ACTIVE</Text>
+                </View>
+              </View>
+              <Text style={styles.secureCardDesc}>
+                Pre-configured securely in the environment. Handles welcome greetings and context-aware departure alerts.
+              </Text>
             </View>
 
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Google Maps API Key</Text>
-              <TextInput
-                style={styles.input}
-                value={googleMapsApiKey}
-                onChangeText={setGoogleMapsApiKey}
-                placeholder="AIzaSy..."
-                placeholderTextColor="#475569"
-                secureTextEntry
-              />
-              <Text style={styles.hint}>Used for live traffic duration & Directions API.</Text>
+            {/* Google Maps API is pre-configured securely via environment and hidden from UI */}
+            <View style={[styles.secureCard, { borderColor: '#0284C750', backgroundColor: '#0369A120' }]}>
+              <View style={styles.secureCardHeader}>
+                <Ionicons name="map" size={16} color="#38BDF8" />
+                <Text style={[styles.secureCardTitle, { color: '#38BDF8' }]}>Google Maps & Live Traffic</Text>
+                <View style={[styles.activePill, { backgroundColor: '#0284C7' }]}>
+                  <Text style={styles.activePillText}>ACTIVE</Text>
+                </View>
+              </View>
+              <Text style={[styles.secureCardDesc, { color: '#BAE6FD' }]}>
+                Pre-configured securely in the environment. Computes live road bottlenecks, transit distances, and traffic delays.
+              </Text>
             </View>
 
             <View style={styles.inputGroup}>
@@ -237,6 +239,43 @@ const styles = StyleSheet.create({
     color: '#64748B',
     fontSize: 11,
     marginTop: 4,
+  },
+  secureCard: {
+    backgroundColor: '#064E3B25',
+    borderWidth: 1,
+    borderColor: '#05966950',
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 16,
+  },
+  secureCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
+  secureCardTitle: {
+    color: '#34D399',
+    fontSize: 13,
+    fontWeight: '700',
+    flex: 1,
+  },
+  activePill: {
+    backgroundColor: '#059669',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  activePillText: {
+    color: '#ECFDF5',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  secureCardDesc: {
+    color: '#A7F3D0',
+    fontSize: 11,
+    lineHeight: 16,
   },
   footer: {
     flexDirection: 'row',

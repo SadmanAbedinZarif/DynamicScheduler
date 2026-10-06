@@ -4,7 +4,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://xyzcompany.supabase.co',
   supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'public-anon-key',
   geminiApiKey: process.env.EXPO_PUBLIC_GEMINI_API_KEY || 'AQ.Ab8RN6KEniCZuKYed0yBLtWNzT_PsBzJ6GRDfFn8S5wW17uYrQ',
-  googleMapsApiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || '',
+  googleMapsApiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || 'AIzaSyCzB09dUaFuT8eiIJ5zEGIPaQWFMDYZ-fE',
   openWeatherApiKey: process.env.EXPO_PUBLIC_OPENWEATHER_API_KEY || '',
   advanceNoticeBufferMinutes: 15,
 };

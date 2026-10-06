@@ -58,7 +58,47 @@ export const fetchWeatherData = async (
 ): Promise<WeatherCondition> => {
   const settings = await getStoredSettings();
 
-  // 1. Try OpenWeatherMap if key is configured
+  // 1. Try Google Maps Platform Weather API if Google Key is available
+  if (settings.googleMapsApiKey && settings.googleMapsApiKey.trim().length > 10) {
+    try {
+      const gUrl = `https://weather.googleapis.com/v1/currentConditions:lookup?key=${encodeURIComponent(
+        settings.googleMapsApiKey
+      )}&location.latitude=${lat}&location.longitude=${lon}&unitsSystem=METRIC`;
+      const gRes = await fetch(gUrl);
+      if (gRes.ok) {
+        const data = await gRes.json();
+        const tempC = Math.round(data.temperature?.degrees ?? 24);
+        const conditionText = data.weatherCondition?.description?.text || data.weatherCondition?.type || 'Clear';
+        const precipType = (data.precipitation?.type || '').toUpperCase();
+        const rainAmount = data.precipitation?.amount?.value || 0;
+        const hasRain =
+          precipType.includes('RAIN') ||
+          precipType.includes('DRIZZLE') ||
+          precipType.includes('THUNDERSTORM') ||
+          rainAmount > 0.1;
+
+        const precipProb = data.precipitation?.probability ?? (hasRain ? 80 : 15);
+        const windKmh = Math.round(data.wind?.speed?.value ?? 10);
+
+        return {
+          locationName,
+          temperatureC: tempC,
+          temperatureF: Math.round((tempC * 9) / 5 + 32),
+          condition: conditionText,
+          hasRain,
+          precipitationProbability: precipProb,
+          rainIntensityMm: rainAmount,
+          windSpeedKmh: windKmh,
+          weatherIcon: hasRain ? 'weather-rainy' : 'weather-partly-cloudy',
+          summary: `${tempC}°C • ${conditionText}${hasRain ? ' • 🌧️ Active Rain' : ''} (Google Weather)`,
+        };
+      }
+    } catch (e) {
+      console.warn('Google Weather API request failed, falling back:', e);
+    }
+  }
+
+  // 2. Try OpenWeatherMap if key is configured
   if (settings.openWeatherApiKey && settings.openWeatherApiKey.trim().length > 5) {
     try {
       const owmUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${settings.openWeatherApiKey}`;

@@ -38,14 +38,74 @@ export const fetchRouteAndTrafficInfo = async (
       ? destination
       : `${destination.latitude},${destination.longitude}`;
 
-  // 1. If Google Maps API Key is configured, use real Google Directions API with live traffic
+  // 1. If Google Maps API Key is configured, attempt modern Google Routes API first, then Directions API
   if (settings.googleMapsApiKey && settings.googleMapsApiKey.trim().length > 10) {
+    // Attempt modern Google Routes API
+    try {
+      let destLat = origin.latitude + 0.085;
+      let destLon = origin.longitude + 0.065;
+      if (typeof destination !== 'string' && destination.latitude) {
+        destLat = destination.latitude;
+        destLon = destination.longitude;
+      }
+
+      const routesUrl = 'https://routes.googleapis.com/directions/v2:computeRoutes';
+      const routesRes = await fetch(routesUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': settings.googleMapsApiKey,
+          'X-Goog-FieldMask': 'routes.duration,routes.staticDuration,routes.distanceMeters,routes.description',
+        },
+        body: JSON.stringify({
+          origin: { location: { latLng: { latitude: origin.latitude, longitude: origin.longitude } } },
+          destination: { location: { latLng: { latitude: destLat, longitude: destLon } } },
+          travelMode: 'DRIVE',
+          routingPreference: 'TRAFFIC_AWARE',
+        }),
+      });
+
+      if (routesRes.ok) {
+        const routesData = await routesRes.json();
+        const route = routesData.routes?.[0];
+        if (route) {
+          const distKm = (route.distanceMeters || 0) / 1000;
+          const trafficDurationSec = parseInt((route.duration || '0s').replace('s', ''), 10) || 0;
+          const staticDurationSec = parseInt((route.staticDuration || route.duration || '0s').replace('s', ''), 10) || trafficDurationSec;
+
+          const durationMins = Math.round(staticDurationSec / 60);
+          const trafficMins = Math.round(trafficDurationSec / 60);
+          const delayMins = Math.max(0, trafficMins - durationMins);
+
+          let condition: TrafficRouteInfo['trafficCondition'] = 'LIGHT';
+          if (delayMins > 20) condition = 'SEVERE';
+          else if (delayMins > 10) condition = 'HEAVY';
+          else if (delayMins > 4) condition = 'MODERATE';
+
+          return {
+            origin: origin.address || originQuery,
+            destination: typeof destination === 'string' ? destination : destination.address || destQuery,
+            distanceKm: Number(distKm.toFixed(1)),
+            distanceMiles: Number((distKm * 0.621371).toFixed(1)),
+            durationMinutes: durationMins,
+            durationInTrafficMinutes: trafficMins,
+            trafficDelayMinutes: delayMins,
+            trafficCondition: condition,
+            routeSummary: route.description || 'Via Primary Arterial Corridor',
+          };
+        }
+      }
+    } catch (e) {
+      // Routes API fallback
+    }
+
+    // Attempt legacy Directions API
     try {
       const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(
         originQuery
       )}&destination=${encodeURIComponent(
         destQuery
-      )}&departure_time=now&traffic_model=best_guess&key=${settings.googleMapsApiKey}`;
+      )}&departure_time=now&traffic_model=best_guess&key=${encodeURIComponent(settings.googleMapsApiKey)}`;
 
       const res = await fetch(url);
       if (res.ok) {
@@ -82,6 +142,7 @@ export const fetchRouteAndTrafficInfo = async (
       console.warn('Google Maps API request error, using fallback routing:', e);
     }
   }
+
 
   // 2. Fallback intelligent traffic simulation for instant testing/MVP demo
   let destLat = origin.latitude + 0.085;
