@@ -15,7 +15,7 @@ Prioritize mobile-first patterns, strict TypeScript typing, robust offline/keyle
 
 2. **Native Code & Continuous Prebuild**:
    - Android native configuration is maintained in [`app.json`](./app.json).
-   - If permissions or native plugins (`expo-location`, `expo-notifications`) change, run `npx expo prebuild --platform android --clean`. Do NOT edit generated files in `android/` directly.
+   - If permissions or native plugins (`expo-location`, `expo-notifications`, `expo-screen-orientation`) change, run `npx expo prebuild --platform android --clean`. Do NOT edit generated files in `android/` directly.
 
 3. **Zero-Key & Offline Fallback Mandate**:
    - Every service (`gemini.ts`, `weather.ts`, `googleMaps.ts`, `googleCalendar.ts`, `supabase.ts`) must support **graceful fallbacks** if API keys are missing, network requests fail, or the user is in Demo Mode. Never let unhandled API exceptions crash the app.

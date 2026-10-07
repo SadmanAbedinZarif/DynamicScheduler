@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { StyleSheet, View, ActivityIndicator } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import * as ScreenOrientation from 'expo-screen-orientation';
 
 import { LoginScreen } from './src/screens/LoginScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
@@ -19,6 +20,13 @@ export default function App() {
   useEffect(() => {
     const bootstrap = async () => {
       try {
+        // Enforce portrait-only orientation so auto-rotate on Android does not affect the app
+        try {
+          await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+        } catch (orientationErr) {
+          console.warn('Orientation lock warning:', orientationErr);
+        }
+
         await initializeNotifications();
         const storedUser = await getStoredUser();
         if (storedUser) {
@@ -44,36 +52,33 @@ export default function App() {
     await saveStoredUser(null);
   };
 
-  if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
-        <StatusBar style="dark" />
-      </View>
-    );
-  }
-
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-        <StatusBar style="dark" />
-        {user ? (
-          <HomeScreen user={user} onLogout={handleLogout} />
-        ) : (
-          <LoginScreen
-            onLoginSuccess={handleLoginSuccess}
-            onOpenSettings={() => setSettingsModalVisible(true)}
-          />
-        )}
+      <StatusBar style="dark" />
+      {loading ? (
+        <SafeAreaView style={styles.loadingContainer} edges={['top', 'bottom', 'left', 'right']}>
+          <ActivityIndicator size="large" color={theme.colors.primary} />
+        </SafeAreaView>
+      ) : (
+        <SafeAreaView style={styles.container} edges={['top', 'bottom', 'left', 'right']}>
+          {user ? (
+            <HomeScreen user={user} onLogout={handleLogout} />
+          ) : (
+            <LoginScreen
+              onLoginSuccess={handleLoginSuccess}
+              onOpenSettings={() => setSettingsModalVisible(true)}
+            />
+          )}
 
-        <SettingsModal
-          visible={settingsModalVisible}
-          onClose={() => setSettingsModalVisible(false)}
-          onSaved={(newSettings: AppSettings) => {
-            // Updated settings stored
-          }}
-        />
-      </SafeAreaView>
+          <SettingsModal
+            visible={settingsModalVisible}
+            onClose={() => setSettingsModalVisible(false)}
+            onSaved={(newSettings: AppSettings) => {
+              // Updated settings stored
+            }}
+          />
+        </SafeAreaView>
+      )}
     </SafeAreaProvider>
   );
 }

@@ -10,6 +10,7 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppSettings } from '../types';
 import { getStoredSettings, saveStoredSettings } from '../services/storage';
@@ -22,6 +23,7 @@ interface SettingsModalProps {
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, onSaved }) => {
+  const insets = useSafeAreaInsets();
   const [supabaseUrl, setSupabaseUrl] = useState('');
   const [supabaseAnonKey, setSupabaseAnonKey] = useState('');
   const [geminiApiKey, setGeminiApiKey] = useState('');
@@ -69,7 +71,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.overlay}
       >
-        <View style={styles.modalContent}>
+        <View style={[styles.modalContent, { paddingBottom: Math.max(22, insets.bottom + 14) }]}>
           <View style={styles.header}>
             <Text style={styles.headerTitle}>API Keys & Settings</Text>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.7}>

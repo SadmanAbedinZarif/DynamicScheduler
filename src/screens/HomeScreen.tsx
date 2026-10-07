@@ -13,9 +13,10 @@ import { AiWelcomeCard } from '../components/AiWelcomeCard';
 import { CurrentLocationCard } from '../components/CurrentLocationCard';
 import { EventCard } from '../components/EventCard';
 import { DepartureAdvisoryCard } from '../components/DepartureAdvisoryCard';
+import { GeminiChatCard } from '../components/GeminiChatCard';
 import { SettingsModal } from '../components/SettingsModal';
 
-import { UserProfile, CalendarEvent, Coordinates, ScheduledDeparturePlan, AppSettings } from '../types';
+import { UserProfile, CalendarEvent, Coordinates, ScheduledDeparturePlan, AppSettings, ChatContext } from '../types';
 import { getCurrentDeviceLocation } from '../services/location';
 import { fetchGoogleCalendarEvents } from '../services/googleCalendar';
 import { generateGeminiWelcomeGreeting } from '../services/gemini';
@@ -188,6 +189,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
 
       <ScrollView
         style={styles.content}
+        contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -247,6 +249,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
           onSendTestNotification={handleTestNotification}
         />
 
+        {/* Interactive Gemini AI Copilot Chat */}
+        <GeminiChatCard
+          context={{
+            user,
+            events,
+            location,
+            weather: departurePlan?.weather || null,
+            traffic: departurePlan?.traffic || null,
+            plan: departurePlan,
+          }}
+        />
+
         <View style={{ height: 40 }} />
       </ScrollView>
 
@@ -267,6 +281,9 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
+  },
+  scrollContent: {
+    paddingBottom: 24,
   },
   sectionHeader: {
     flexDirection: 'row',

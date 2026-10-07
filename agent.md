@@ -44,6 +44,7 @@ Instead of a simple static reminder like *"Meeting at 2:00 PM"*, DynamicSchedule
 | **Location & Maps** | `expo-location` + Google Routes API v2 | Google Directions API + Open-Meteo geocoding |
 | **AI / LLM** | Google Gemini API | REST model `gemini-flash-latest:generateContent` |
 | **Notifications** | `expo-notifications` | `^57.0.21` (High-importance Android channels) |
+| **Orientation & Safe Area** | `expo-screen-orientation` + `react-native-safe-area-context` | Locked to `PORTRAIT_UP`; edge-to-edge room for status bar & 3-button nav bar |
 | **CI / CD** | GitHub Actions | Android Debug APK automated build pipeline |
 
 ---

@@ -65,48 +65,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
         </Text>
       </View>
 
-      {/* Feature Highlights */}
-      <View style={styles.featureList}>
-        <View style={styles.featureItem}>
-          <View style={[styles.featureIcon, { backgroundColor: theme.colors.primaryLight }]}>
-            <MaterialCommunityIcons name="google" size={15} color={theme.colors.primary} />
-          </View>
-          <View style={styles.featureText}>
-            <Text style={styles.featureTitle}>Google Calendar Integration</Text>
-            <Text style={styles.featureDesc}>Syncs upcoming events & locations automatically.</Text>
-          </View>
-        </View>
 
-        <View style={styles.featureItem}>
-          <View style={[styles.featureIcon, { backgroundColor: theme.colors.infoLight }]}>
-            <MaterialCommunityIcons name="weather-pouring" size={15} color={theme.colors.info} />
-          </View>
-          <View style={styles.featureText}>
-            <Text style={styles.featureTitle}>Live Rain & Weather Guard</Text>
-            <Text style={styles.featureDesc}>Monitors precipitation to buffer your travel time.</Text>
-          </View>
-        </View>
-
-        <View style={styles.featureItem}>
-          <View style={[styles.featureIcon, { backgroundColor: theme.colors.warningLight }]}>
-            <Ionicons name="car-sport" size={15} color={theme.colors.warning} />
-          </View>
-          <View style={styles.featureText}>
-            <Text style={styles.featureTitle}>Google Maps Traffic Intelligence</Text>
-            <Text style={styles.featureDesc}>Calculates live bottlenecks directly from phone GPS.</Text>
-          </View>
-        </View>
-
-        <View style={styles.featureItem}>
-          <View style={[styles.featureIcon, { backgroundColor: theme.colors.successLight }]}>
-            <MaterialCommunityIcons name="brain" size={15} color={theme.colors.success} />
-          </View>
-          <View style={styles.featureText}>
-            <Text style={styles.featureTitle}>Gemini Early Departure Alerts</Text>
-            <Text style={styles.featureDesc}>Clear contextual reasoning on when and why to leave.</Text>
-          </View>
-        </View>
-      </View>
 
       {errorMessage && (
         <View style={styles.errorBox}>
@@ -150,8 +109,8 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, onOpen
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.configBtn} onPress={onOpenSettings} activeOpacity={0.7}>
-          <Ionicons name="key-outline" size={13} color={theme.colors.textMuted} />
-          <Text style={styles.configBtnText}>Configure API Credentials & Settings</Text>
+          <Ionicons name="settings-outline" size={13} color={theme.colors.textMuted} />
+          <Text style={styles.configBtnText}>Settings & Preferences</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
@@ -168,67 +127,32 @@ const styles = StyleSheet.create({
   },
   brandHero: {
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 28,
   },
   logoBadge: {
-    width: 54,
-    height: 54,
-    borderRadius: 16,
+    width: 58,
+    height: 58,
+    borderRadius: 18,
     backgroundColor: theme.colors.primaryLight,
     borderWidth: 1,
     borderColor: theme.colors.primaryBorder,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 12,
+    marginBottom: 14,
   },
   appName: {
     color: theme.colors.textPrimary,
-    fontSize: 24,
+    fontSize: 26,
     fontWeight: '800',
     letterSpacing: -0.5,
   },
   tagline: {
     color: theme.colors.textSecondary,
-    fontSize: 12.5,
+    fontSize: 13,
     textAlign: 'center',
     marginTop: 6,
-    lineHeight: 18,
-    maxWidth: 290,
-  },
-  featureList: {
-    backgroundColor: theme.colors.surface,
-    borderRadius: 14,
-    padding: 12,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    gap: 10,
-    ...theme.shadows.card,
-  },
-  featureItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  featureIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-  },
-  featureText: {
-    flex: 1,
-  },
-  featureTitle: {
-    color: theme.colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  featureDesc: {
-    color: theme.colors.textSecondary,
-    fontSize: 10.5,
-    marginTop: 1,
+    lineHeight: 19,
+    maxWidth: 300,
   },
   errorBox: {
     flexDirection: 'row',

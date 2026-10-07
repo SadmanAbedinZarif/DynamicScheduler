@@ -84,3 +84,19 @@ export interface AppSettings {
   openWeatherApiKey: string;
   advanceNoticeBufferMinutes: number; // default extra buffer
 }
+
+export interface ChatMessage {
+  id: string;
+  sender: 'user' | 'gemini';
+  text: string;
+  timestamp: string;
+}
+
+export interface ChatContext {
+  user: UserProfile;
+  events: CalendarEvent[];
+  location?: Coordinates | null;
+  weather?: WeatherCondition | null;
+  traffic?: TrafficRouteInfo | null;
+  plan?: ScheduledDeparturePlan | null;
+}

@@ -42,6 +42,12 @@
           "icon": "./assets/icon.png",
           "color": "#6366F1"
         }
+      ],
+      [
+        "expo-screen-orientation",
+        {
+          "initialOrientation": "PORTRAIT_UP"
+        }
       ]
     ],
     "web": {
