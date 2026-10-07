@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, View, ActivityIndicator } from 'react-native';
+import { StyleSheet, View, ActivityIndicator, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -21,10 +21,12 @@ export default function App() {
     const bootstrap = async () => {
       try {
         // Enforce portrait-only orientation so auto-rotate on Android does not affect the app
-        try {
-          await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
-        } catch (orientationErr) {
-          console.warn('Orientation lock warning:', orientationErr);
+        if (Platform.OS !== 'web') {
+          try {
+            await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+          } catch (orientationErr) {
+            console.warn('Orientation lock warning:', orientationErr);
+          }
         }
 
         await initializeNotifications();

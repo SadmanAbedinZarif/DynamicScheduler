@@ -193,12 +193,26 @@ RETURN A STRICT VALID JSON OBJECT WITH THESE KEYS ONLY (no markdown fences, no e
           const rawJsonText = json.candidates?.[0]?.content?.parts?.[0]?.text;
           if (rawJsonText) {
             const parsed = JSON.parse(rawJsonText);
+            const rawDepTime = parsed.recommendedDepartureTime;
+            const parsedTimeMs = rawDepTime ? new Date(rawDepTime).getTime() : NaN;
+            const validDepTime = !isNaN(parsedTimeMs)
+              ? new Date(rawDepTime).toISOString()
+              : recommendedDepartureDate.toISOString();
+            const validNoticeMins =
+              typeof parsed.advanceNoticeMinutes === 'number' && !isNaN(parsed.advanceNoticeMinutes)
+                ? parsed.advanceNoticeMinutes
+                : dynamicBufferMinutes;
+            const validBufferMins =
+              typeof parsed.departureBufferMinutes === 'number' && !isNaN(parsed.departureBufferMinutes)
+                ? parsed.departureBufferMinutes
+                : dynamicBufferMinutes;
+
             return {
               welcomeGreeting: parsed.welcomeGreeting || 'Smart Departure Advisory Ready',
               eventSummary: event.title,
-              recommendedDepartureTime: parsed.recommendedDepartureTime || recommendedDepartureDate.toISOString(),
-              advanceNoticeMinutes: parsed.advanceNoticeMinutes || dynamicBufferMinutes,
-              departureBufferMinutes: parsed.departureBufferMinutes || dynamicBufferMinutes,
+              recommendedDepartureTime: validDepTime,
+              advanceNoticeMinutes: validNoticeMins,
+              departureBufferMinutes: validBufferMins,
               urgencyLevel: parsed.urgencyLevel || (weather.hasRain ? 'HIGH' : 'MEDIUM'),
               reasons: Array.isArray(parsed.reasons) && parsed.reasons.length > 0 ? parsed.reasons : reasons,
               contextAwareExplanation: parsed.contextAwareExplanation,

@@ -39,16 +39,33 @@ export const orchestrateDeparturePlan = async (
   const analysis = await analyzeEventDepartureWithGemini(event, originLabel, weather, traffic);
 
   // 5. Construct departure plan
+  const eventDateMs = new Date(event.start).getTime();
+  const fallbackLeadMinutes = (traffic.durationInTrafficMinutes || 20) + (analysis.advanceNoticeMinutes || 15);
+  const fallbackDepartureMs = !isNaN(eventDateMs)
+    ? eventDateMs - fallbackLeadMinutes * 60 * 1000
+    : Date.now() + 30 * 60 * 1000;
+
+  const depTimeMs = analysis.recommendedDepartureTime
+    ? new Date(analysis.recommendedDepartureTime).getTime()
+    : NaN;
+  const validDepartureMs = !isNaN(depTimeMs) ? depTimeMs : fallbackDepartureMs;
+  const validDepartureTime = new Date(validDepartureMs).toISOString();
+
+  const bufferMinutes =
+    typeof analysis.advanceNoticeMinutes === 'number' && !isNaN(analysis.advanceNoticeMinutes)
+      ? analysis.advanceNoticeMinutes
+      : 15;
+
+  const alertNotificationTime = new Date(validDepartureMs - bufferMinutes * 60 * 1000).toISOString();
+
   const plan: ScheduledDeparturePlan = {
     id: `plan-${event.id}-${Date.now()}`,
     eventId: event.id,
     eventTitle: event.title,
     destination: destinationAddress,
     eventStartTime: event.start,
-    calculatedDepartureTime: analysis.recommendedDepartureTime,
-    alertNotificationTime: new Date(
-      new Date(analysis.recommendedDepartureTime).getTime() - analysis.advanceNoticeMinutes * 60 * 1000
-    ).toISOString(),
+    calculatedDepartureTime: validDepartureTime,
+    alertNotificationTime,
     analysis,
     weather,
     traffic,

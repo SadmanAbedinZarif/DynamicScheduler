@@ -38,8 +38,13 @@ export const DepartureAdvisoryCard: React.FC<DepartureAdvisoryCardProps> = ({
   }
 
   const departureDate = new Date(plan.calculatedDepartureTime);
-  const departureTimeString = departureDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const eventStartTimeString = new Date(plan.eventStartTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const departureTimeString = !isNaN(departureDate.getTime())
+    ? departureDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : '--:--';
+  const eventStartDate = new Date(plan.eventStartTime);
+  const eventStartTimeString = !isNaN(eventStartDate.getTime())
+    ? eventStartDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    : '--:--';
 
   const getTrafficColor = (condition: string) => {
     switch (condition) {
