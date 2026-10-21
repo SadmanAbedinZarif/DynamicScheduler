@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
+  ScrollView,
   Platform,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -23,6 +24,7 @@ interface TripPlannerCardProps {
   onCalculate: () => void;
   calculating: boolean;
   plan: ScheduledDeparturePlan | null;
+  onGoRightNow?: () => void;
 }
 
 const QUICK_DESTINATIONS = [
@@ -33,13 +35,40 @@ const QUICK_DESTINATIONS = [
   'Gulshan 2',
 ];
 
-const QUICK_TIMES = [
-  { label: '08:00 AM', hour: 8, minute: 0 },
-  { label: '09:30 AM', hour: 9, minute: 30 },
-  { label: '11:00 AM', hour: 11, minute: 0 },
-  { label: '02:00 PM', hour: 14, minute: 0 },
-  { label: '05:00 PM', hour: 17, minute: 0 },
-];
+interface UpcomingDay {
+  date: Date;
+  dayIndex: number;
+  dayName: string;
+  dateNum: number;
+  monthName: string;
+}
+
+const getUpcoming7Days = (): UpcomingDay[] => {
+  const days: UpcomingDay[] = [];
+  const base = new Date();
+  base.setHours(0, 0, 0, 0);
+
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(base);
+    d.setDate(base.getDate() + i);
+    days.push({
+      date: d,
+      dayIndex: i,
+      dayName: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString('en-US', { weekday: 'short' }),
+      dateNum: d.getDate(),
+      monthName: d.toLocaleDateString('en-US', { month: 'short' }),
+    });
+  }
+  return days;
+};
+
+const isSameDay = (d1: Date, d2: Date) => {
+  return (
+    d1.getFullYear() === d2.getFullYear() &&
+    d1.getMonth() === d2.getMonth() &&
+    d1.getDate() === d2.getDate()
+  );
+};
 
 export const TripPlannerCard: React.FC<TripPlannerCardProps> = ({
   currentLocation,
@@ -52,7 +81,11 @@ export const TripPlannerCard: React.FC<TripPlannerCardProps> = ({
   onCalculate,
   calculating,
   plan,
+  onGoRightNow,
 }) => {
+  const now = new Date();
+  const isArrivalToday = isSameDay(arrivalTime, now);
+
   const hours24 = arrivalTime.getHours();
   const isAM = hours24 < 12;
   const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
@@ -61,6 +94,8 @@ export const TripPlannerCard: React.FC<TripPlannerCardProps> = ({
   const [hourText, setHourText] = useState(hours12.toString().padStart(2, '0'));
   const [minuteText, setMinuteText] = useState(minutes.toString().padStart(2, '0'));
 
+  const upcoming7Days = getUpcoming7Days();
+
   useEffect(() => {
     setHourText(hours12.toString().padStart(2, '0'));
     setMinuteText(minutes.toString().padStart(2, '0'));
@@ -68,6 +103,26 @@ export const TripPlannerCard: React.FC<TripPlannerCardProps> = ({
 
   const handleQuickDest = (dest: string) => {
     onChangeDestination(dest);
+  };
+
+  const handleSelectDay = (day: UpcomingDay) => {
+    const next = new Date(arrivalTime);
+    next.setFullYear(day.date.getFullYear(), day.date.getMonth(), day.date.getDate());
+    onChangeArrivalTime(next);
+  };
+
+  const handleGoRightNow = () => {
+    const currentTime = new Date();
+    const leadMins = plan?.breakdown?.totalLeadMinutes || 35;
+    const targetArrival = new Date(currentTime.getTime() + leadMins * 60 * 1000);
+    onChangeArrivalTime(targetArrival);
+    if (onGoRightNow) {
+      onGoRightNow();
+    } else {
+      setTimeout(() => {
+        onCalculate();
+      }, 50);
+    }
   };
 
   const handleHourTextChange = (text: string) => {
@@ -155,28 +210,28 @@ export const TripPlannerCard: React.FC<TripPlannerCardProps> = ({
   };
 
   const handleQuickTime = (hour: number, minute: number) => {
-    const next = new Date();
+    const next = new Date(arrivalTime);
     next.setHours(hour, minute, 0, 0);
-    if (next.getTime() <= Date.now()) {
-      next.setDate(next.getDate() + 1);
-    }
     onChangeArrivalTime(next);
   };
 
-  const now = new Date();
-  const isArrivalToday =
-    arrivalTime.getDate() === now.getDate() &&
-    arrivalTime.getMonth() === now.getMonth() &&
-    arrivalTime.getFullYear() === now.getFullYear();
-  const arrivalDayLabel = isArrivalToday ? 'Today' : 'Tomorrow';
+  const handleAddMinutesFromNow = (mins: number) => {
+    const target = new Date(Date.now() + mins * 60 * 1000);
+    onChangeArrivalTime(target);
+  };
+
+  const formatDepartureDayLabel = (date: Date | null) => {
+    if (!date) return '';
+    if (isSameDay(date, now)) return 'Today';
+    const tomorrow = new Date(now);
+    tomorrow.setDate(now.getDate() + 1);
+    if (isSameDay(date, tomorrow)) return 'Tomorrow';
+    return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  };
 
   const departureDate = plan ? new Date(plan.calculatedDepartureTime) : null;
-  const isDepartureToday =
-    departureDate &&
-    departureDate.getDate() === now.getDate() &&
-    departureDate.getMonth() === now.getMonth() &&
-    departureDate.getFullYear() === now.getFullYear();
-  const departureDayLabel = isDepartureToday ? 'Today' : 'Tomorrow';
+  const isImmediate =
+    departureDate && departureDate.getTime() <= now.getTime() + 2 * 60 * 1000;
 
   const departureTimeString =
     departureDate && !isNaN(departureDate.getTime())
@@ -197,7 +252,10 @@ export const TripPlannerCard: React.FC<TripPlannerCardProps> = ({
           <View style={styles.iconCircle}>
             <MaterialCommunityIcons name="navigation-variant" size={16} color={theme.colors.primary} />
           </View>
-          <Text style={styles.title}>Trip Planner</Text>
+          <View>
+            <Text style={styles.title}>Trip Planner</Text>
+            <Text style={styles.subTitle}>Plan for Right Now or Next 7 Days</Text>
+          </View>
         </View>
       </View>
 
@@ -256,12 +314,65 @@ export const TripPlannerCard: React.FC<TripPlannerCardProps> = ({
         </View>
       </View>
 
-      {/* Arrival Time Input */}
+      {/* 1. Travel Date Selection (Upcoming 7 Days + Right Now) */}
       <View style={styles.fieldGroup}>
         <View style={styles.fieldLabelRow}>
-          <Text style={styles.fieldLabel}>Arrival Time</Text>
-          <Text style={styles.dayIndicator}>{arrivalDayLabel}</Text>
+          <View style={styles.fieldTitleWithIcon}>
+            <Ionicons name="calendar-outline" size={13} color={theme.colors.primary} />
+            <Text style={styles.fieldLabel}>Travel Date (Next 7 Days)</Text>
+          </View>
+
+          <TouchableOpacity
+            style={styles.rightNowBtn}
+            onPress={handleGoRightNow}
+            activeOpacity={0.7}
+          >
+            <MaterialCommunityIcons name="lightning-bolt" size={13} color="#D97706" />
+            <Text style={styles.rightNowBtnText}>Go Right Now</Text>
+          </TouchableOpacity>
         </View>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.daysScrollContent}
+        >
+          {upcoming7Days.map((day) => {
+            const isSelected = isSameDay(arrivalTime, day.date);
+            return (
+              <TouchableOpacity
+                key={day.dayIndex}
+                style={[styles.dayCard, isSelected && styles.dayCardActive]}
+                onPress={() => handleSelectDay(day)}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.dayCardName, isSelected && styles.dayCardTextActive]}>
+                  {day.dayName}
+                </Text>
+                <Text style={[styles.dayCardNum, isSelected && styles.dayCardTextActive]}>
+                  {day.dateNum}
+                </Text>
+                <Text style={[styles.dayCardMonth, isSelected && styles.dayCardSubActive]}>
+                  {day.monthName}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* 2. Arrival Time Input */}
+      <View style={styles.fieldGroup}>
+        <View style={styles.fieldLabelRow}>
+          <View style={styles.fieldTitleWithIcon}>
+            <Ionicons name="time-outline" size={13} color={theme.colors.primary} />
+            <Text style={styles.fieldLabel}>Arrival Time</Text>
+          </View>
+          <View style={styles.dayIndicatorBadge}>
+            <Text style={styles.dayIndicator}>{formatDepartureDayLabel(arrivalTime)}</Text>
+          </View>
+        </View>
+
         {/* Quick Time Box with AM / PM options */}
         <View style={styles.timeBoxContainer}>
           {/* Hour Unit (Arrows + Manual Typing) */}
@@ -339,22 +450,86 @@ export const TripPlannerCard: React.FC<TripPlannerCardProps> = ({
           </View>
         </View>
 
-        {/* Quick Time Chips */}
+        {/* Context-aware Quick Time Chips */}
         <View style={styles.chipRow}>
-          {QUICK_TIMES.map((qt) => {
-            const isMatch =
-              arrivalTime.getHours() === qt.hour && arrivalTime.getMinutes() === qt.minute;
-            return (
+          {isArrivalToday ? (
+            <>
               <TouchableOpacity
-                key={qt.label}
-                onPress={() => handleQuickTime(qt.hour, qt.minute)}
-                style={[styles.chip, isMatch && styles.chipActive]}
+                onPress={handleGoRightNow}
+                style={[styles.chip, styles.chipRightNow]}
                 activeOpacity={0.7}
               >
-                <Text style={[styles.chipText, isMatch && styles.chipTextActive]}>{qt.label}</Text>
+                <MaterialCommunityIcons name="lightning-bolt" size={12} color="#D97706" />
+                <Text style={styles.chipTextRightNow}>Now</Text>
               </TouchableOpacity>
-            );
-          })}
+              <TouchableOpacity
+                onPress={() => handleAddMinutesFromNow(30)}
+                style={styles.chip}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.chipText}>+30 min</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => handleAddMinutesFromNow(60)}
+                style={styles.chip}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.chipText}>+1 hour</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => handleQuickTime(19, 0)}
+                style={styles.chip}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.chipText}>07:00 PM</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => handleQuickTime(20, 30)}
+                style={styles.chip}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.chipText}>08:30 PM</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <TouchableOpacity
+                onPress={() => handleQuickTime(8, 0)}
+                style={styles.chip}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.chipText}>08:00 AM</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => handleQuickTime(9, 30)}
+                style={styles.chip}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.chipText}>09:30 AM</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => handleQuickTime(11, 0)}
+                style={styles.chip}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.chipText}>11:00 AM</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => handleQuickTime(14, 0)}
+                style={styles.chip}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.chipText}>02:00 PM</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => handleQuickTime(17, 0)}
+                style={styles.chip}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.chipText}>05:00 PM</Text>
+              </TouchableOpacity>
+            </>
+          )}
         </View>
       </View>
 
@@ -368,12 +543,12 @@ export const TripPlannerCard: React.FC<TripPlannerCardProps> = ({
         {calculating ? (
           <View style={styles.btnContent}>
             <ActivityIndicator size="small" color={theme.colors.textInverse} />
-            <Text style={styles.calculateBtnText}>Calculating...</Text>
+            <Text style={styles.calculateBtnText}>Calculating Commute...</Text>
           </View>
         ) : (
           <View style={styles.btnContent}>
             <Ionicons name="calculator-outline" size={15} color={theme.colors.textInverse} />
-            <Text style={styles.calculateBtnText}>Calculate Departure</Text>
+            <Text style={styles.calculateBtnText}>Calculate Departure Time</Text>
           </View>
         )}
       </TouchableOpacity>
@@ -383,12 +558,23 @@ export const TripPlannerCard: React.FC<TripPlannerCardProps> = ({
         <View style={styles.resultContainer}>
           <View style={styles.resultBanner}>
             <View style={styles.resultBadgeRow}>
-              <Text style={styles.resultHeading}>DEPARTURE TIME</Text>
-              <View style={styles.dayBadge}>
-                <Text style={styles.dayBadgeText}>{departureDayLabel}</Text>
+              <Text style={[styles.resultHeading, isImmediate && styles.resultHeadingImmediate]}>
+                {isImmediate ? 'RECOMMENDED ACTION' : 'DEPARTURE TIME'}
+              </Text>
+              <View style={[styles.dayBadge, isImmediate && styles.immediateBadge]}>
+                <Text style={[styles.dayBadgeText, isImmediate && styles.immediateBadgeText]}>
+                  {isImmediate ? 'IMMEDIATE' : formatDepartureDayLabel(departureDate)}
+                </Text>
               </View>
             </View>
-            <Text style={styles.departureTimeLarge}>{departureTimeString}</Text>
+
+            <Text style={[styles.departureTimeLarge, isImmediate && styles.departureTimeImmediate]}>
+              {isImmediate ? '⚡ Leave Now' : departureTimeString}
+            </Text>
+
+            <Text style={styles.arrivalNote}>
+              Arrive by {targetArrivalString} ({formatDepartureDayLabel(arrivalTime)})
+            </Text>
 
             {plan.breakdown && (
               <View style={styles.formulaBox}>
@@ -491,11 +677,81 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 4,
   },
+  fieldTitleWithIcon: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  rightNowBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    gap: 2,
+  },
+  rightNowBtnText: {
+    color: '#B45309',
+    fontSize: 9.5,
+    fontWeight: '700',
+  },
+  daysScrollContent: {
+    gap: 6,
+    paddingVertical: 4,
+  },
+  dayCard: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: theme.colors.surfaceSubtle,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    minWidth: 54,
+  },
+  dayCardActive: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+    ...theme.shadows.card,
+  },
+  dayCardName: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: theme.colors.textSecondary,
+    marginBottom: 2,
+  },
+  dayCardNum: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: theme.colors.textPrimary,
+  },
+  dayCardMonth: {
+    fontSize: 8.5,
+    fontWeight: '600',
+    color: theme.colors.textMuted,
+    marginTop: 1,
+  },
+  dayCardTextActive: {
+    color: '#FFFFFF',
+  },
+  dayCardSubActive: {
+    color: 'rgba(255, 255, 255, 0.8)',
+  },
   fieldLabel: {
     color: theme.colors.textSecondary,
     fontSize: 9.5,
     fontWeight: '700',
     letterSpacing: 0.5,
+  },
+  dayIndicatorBadge: {
+    backgroundColor: theme.colors.primaryLight,
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 4,
   },
   dayIndicator: {
     color: theme.colors.primary,
@@ -557,6 +813,18 @@ const styles = StyleSheet.create({
   chipActive: {
     backgroundColor: theme.colors.primaryLight,
     borderColor: theme.colors.primary,
+  },
+  chipRightNow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FDE68A',
+    gap: 3,
+  },
+  chipTextRightNow: {
+    color: '#B45309',
+    fontSize: 10,
+    fontWeight: '700',
   },
   chipText: {
     color: theme.colors.textSecondary,
@@ -677,6 +945,9 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.8,
   },
+  resultHeadingImmediate: {
+    color: theme.colors.danger,
+  },
   resultBadgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -690,10 +961,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.colors.primaryBorder,
   },
+  immediateBadge: {
+    backgroundColor: theme.colors.dangerLight,
+    borderColor: theme.colors.dangerBorder,
+  },
   dayBadgeText: {
     color: theme.colors.primaryDark,
     fontSize: 9,
     fontWeight: '700',
+  },
+  immediateBadgeText: {
+    color: theme.colors.danger,
+    fontWeight: '800',
   },
   departureTimeLarge: {
     color: theme.colors.textPrimary,
@@ -701,6 +980,9 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginTop: 2,
     letterSpacing: -0.5,
+  },
+  departureTimeImmediate: {
+    color: theme.colors.danger,
   },
   arrivalNote: {
     color: theme.colors.textSecondary,

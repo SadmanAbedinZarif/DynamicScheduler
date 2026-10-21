@@ -57,6 +57,11 @@ export const DepartureAlarmCard: React.FC<DepartureAlarmCardProps> = ({
     if (diffMins < 0) return 'Passed';
     if (diffMins === 0) return 'Due now';
     if (diffMins < 60) return `Rings in ${diffMins} min`;
+    if (diffMins >= 1440) {
+      const days = Math.floor(diffMins / 1440);
+      const remHours = Math.floor((diffMins % 1440) / 60);
+      return `Rings in ${days}d ${remHours}h`;
+    }
     const hours = Math.floor(diffMins / 60);
     const mins = diffMins % 60;
     return `Rings in ${hours}h ${mins}m`;
@@ -87,6 +92,15 @@ export const DepartureAlarmCard: React.FC<DepartureAlarmCardProps> = ({
   const activeIsAM = activeHours24 < 12;
   const activeHours12 = activeHours24 % 12 === 0 ? 12 : activeHours24 % 12;
   const activeMinutes = activeAlarmDate.getMinutes();
+
+  const now = new Date();
+  const isAlarmToday =
+    activeAlarmDate.getDate() === now.getDate() &&
+    activeAlarmDate.getMonth() === now.getMonth() &&
+    activeAlarmDate.getFullYear() === now.getFullYear();
+  const alarmDayLabel = isAlarmToday
+    ? 'Today'
+    : activeAlarmDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
   const [activeHourText, setActiveHourText] = useState(activeHours12.toString().padStart(2, '0'));
   const [activeMinuteText, setActiveMinuteText] = useState(activeMinutes.toString().padStart(2, '0'));
@@ -303,7 +317,7 @@ export const DepartureAlarmCard: React.FC<DepartureAlarmCardProps> = ({
       {/* Active Alarm Body */}
       {alarm ? (
         <View style={styles.alarmBody}>
-          {/* Destination Badge */}
+          {/* Destination Badge & Alarm Date */}
           <View style={styles.destinationRow}>
             <View style={styles.destinationBadge}>
               <Ionicons name="location-sharp" size={13} color={theme.colors.primary} />
@@ -311,7 +325,10 @@ export const DepartureAlarmCard: React.FC<DepartureAlarmCardProps> = ({
                 {alarm.destination || alarm.title}
               </Text>
             </View>
-            <Text style={styles.tweakPrompt}>Tap arrows to tweak (+1m):</Text>
+            <View style={styles.alarmDayBadge}>
+              <Ionicons name="calendar-outline" size={11} color={theme.colors.primary} />
+              <Text style={styles.alarmDayBadgeText}>{alarmDayLabel}</Text>
+            </View>
           </View>
 
           {/* Interactive Time Stepper Box */}
@@ -727,12 +744,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3.5,
     borderRadius: 6,
-    maxWidth: 150,
+    maxWidth: 160,
   },
   destinationBadgeText: {
     fontSize: 11,
     color: theme.colors.primary,
     fontWeight: '600',
+  },
+  alarmDayBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: theme.colors.surfaceMuted,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 5,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  alarmDayBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: theme.colors.textSecondary,
   },
   tweakPrompt: {
     fontSize: 10.5,

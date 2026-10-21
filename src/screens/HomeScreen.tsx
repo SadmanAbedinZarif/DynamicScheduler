@@ -14,6 +14,7 @@ import { TripPlannerCard } from '../components/TripPlannerCard';
 import { GoogleMapRouteView } from '../components/GoogleMapRouteView';
 import { DepartureAlarmCard } from '../components/DepartureAlarmCard';
 import { AlarmRingingModal } from '../components/AlarmRingingModal';
+import { CommuteForecastCard } from '../components/CommuteForecastCard';
 
 import {
   UserProfile,
@@ -216,6 +217,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
     },
     [location, destination, arrivalTime, user, loadLocation, scheduleAutoAlarmForPlan]
   );
+
+  const handleGoRightNow = useCallback(async () => {
+    const now = new Date();
+    const leadMins = (tripPlan || departurePlan)?.breakdown?.totalLeadMinutes || 35;
+    const target = new Date(now.getTime() + leadMins * 60 * 1000);
+    setArrivalTime(target);
+    await handleCalculateTrip(destination, target);
+  }, [destination, tripPlan, departurePlan, handleCalculateTrip]);
 
   // Initial Boot Flow
   useEffect(() => {
@@ -491,6 +500,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
           arrivalTime={arrivalTime}
           onChangeArrivalTime={setArrivalTime}
           onCalculate={() => handleCalculateTrip(destination, arrivalTime)}
+          onGoRightNow={handleGoRightNow}
           calculating={calculatingTrip}
           plan={tripPlan || departurePlan}
         />
@@ -508,7 +518,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
           onQuickAddAlarm={handleQuickAddAlarm}
         />
 
-        {/* 3. Interactive Embedded Google Map Route View */}
+        {/* 3. Future Weather Forecast & Historical Traffic Analysis */}
+        <CommuteForecastCard plan={tripPlan || departurePlan} />
+
+        {/* 4. Interactive Embedded Google Map Route View */}
         <GoogleMapRouteView
           origin={location}
           destination={destination}

@@ -29,11 +29,13 @@ export const orchestrateDeparturePlan = async (
   const destinationLat = destCoords?.latitude ?? (currentLocation.latitude + 0.04);
   const destinationLon = destCoords?.longitude ?? (currentLocation.longitude + 0.03);
 
-  // 2. Fetch destination weather & check for rain
-  const weather = await fetchWeatherData(destinationLat, destinationLon, destinationAddress);
-
-  // 3. Fetch Google Maps live route & traffic congestion (aware of target arrival hour)
+  // Target event/trip arrival time
   const eventDate = new Date(event.start);
+
+  // 2. Fetch destination future weather forecast & historical risk for target scheduled time
+  const weather = await fetchWeatherData(destinationLat, destinationLon, destinationAddress, eventDate);
+
+  // 3. Fetch Google Maps route & day-of-week historical traffic model (aware of target arrival hour)
   const traffic = await fetchRouteAndTrafficInfo(currentLocation, destCoords || destinationAddress, eventDate);
 
   // 4. Exact Mathematical Commute & Departure Calculation
@@ -42,9 +44,17 @@ export const orchestrateDeparturePlan = async (
 
   let rainBufferMinutes = 0;
   if (weather.hasRain) {
-    rainBufferMinutes = weather.rainIntensityMm && weather.rainIntensityMm > 3 ? 15 : 10;
+    if (weather.rainIntensityMm && weather.rainIntensityMm > 3) {
+      rainBufferMinutes = 20; // Heavy storm / waterlogging risk in Dhaka
+    } else if (weather.rainIntensityMm && weather.rainIntensityMm > 1) {
+      rainBufferMinutes = 15; // Moderate rain
+    } else {
+      rainBufferMinutes = 10; // Light rain / passing showers
+    }
   } else if (weather.precipitationProbability >= 60) {
-    rainBufferMinutes = 10;
+    rainBufferMinutes = 12; // High probability of forecasted rain
+  } else if (weather.precipitationProbability >= 35) {
+    rainBufferMinutes = 6; // Moderate probability of rain
   }
 
   const settings = await getStoredSettings();

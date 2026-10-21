@@ -34,6 +34,11 @@ export interface WeatherCondition {
   windSpeedKmh: number;
   weatherIcon?: string;
   summary: string;
+  isFutureForecast?: boolean;
+  targetTimeLabel?: string;
+  forecastSource?: string;
+  historicalRiskLevel?: 'LOW' | 'MEDIUM' | 'HIGH';
+  historicalNote?: string;
 }
 
 export interface TrafficRouteInfo {
@@ -46,6 +51,10 @@ export interface TrafficRouteInfo {
   trafficDelayMinutes: number;
   trafficCondition: 'LIGHT' | 'MODERATE' | 'HEAVY' | 'SEVERE';
   routeSummary: string;
+  isHistoricalPrediction?: boolean;
+  dayOfWeekPattern?: string;
+  historicalCongestionRatio?: number;
+  trafficDataSource?: string;
 }
 
 export interface GeminiContextAnalysis {
