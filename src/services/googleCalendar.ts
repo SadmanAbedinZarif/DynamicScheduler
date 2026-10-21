@@ -22,27 +22,27 @@ export const getMockUpcomingEvents = (): CalendarEvent[] => {
   return [
     {
       id: 'mock-evt-1',
-      title: 'Quarterly Strategic Client Briefing',
-      description: 'Discuss Q4 roadmap, milestones, and deliverable commitments with external leadership.',
+      title: 'CSC485 Senior Design Capstone',
+      description: 'Project presentation, pipeline validation, and code review.',
       start: event1Start.toISOString(),
       end: event1End.toISOString(),
-      location: '742 Evergreen Terrace, Downtown Tech Hub',
+      location: 'North South University, Bashundhara',
     },
     {
       id: 'mock-evt-2',
-      title: 'Architectural Innovation Lab',
-      description: 'Hands-on review of AI pipeline integrations and cloud latency benchmarks.',
+      title: 'Machine Learning Lab Session',
+      description: 'Hands-on review of neural models and cloud latency benchmarks.',
       start: event2Start.toISOString(),
       end: event2End.toISOString(),
-      location: '500 Howard Street, Metro Convention Hall',
+      location: 'AIUB, Kuratoli, Dhaka',
     },
     {
       id: 'mock-evt-3',
-      title: 'Team Product Sync & Breakfast',
-      description: 'Weekly sprint kickoff and design retrospective.',
+      title: 'Academic Research Group Sync',
+      description: 'Weekly research review and experimental methodology sync.',
       start: event3Start.toISOString(),
       end: event3End.toISOString(),
-      location: '120 Market Street, Innovation Center',
+      location: 'Dhanmondi 27, Dhaka',
     },
   ];
 };

@@ -85,6 +85,16 @@ export const DepartureAdvisoryCard: React.FC<DepartureAdvisoryCardProps> = ({
         </View>
       </View>
 
+      {/* Mathematical Breakdown Formula */}
+      {plan.breakdown && (
+        <View style={styles.breakdownFormula}>
+          <Ionicons name="calculator-outline" size={13} color={theme.colors.primary} />
+          <Text style={styles.breakdownFormulaText}>
+            {eventStartTimeString} − {plan.breakdown.totalLeadMinutes}m lead ({plan.breakdown.transitMinutes}m drive{plan.breakdown.rainBufferMinutes > 0 ? ` + ${plan.breakdown.rainBufferMinutes}m rain` : ''} + {plan.breakdown.cushionBufferMinutes}m cushion) = {departureTimeString}
+          </Text>
+        </View>
+      )}
+
       {/* Metrics Row: Weather & Live Traffic */}
       <View style={styles.metricsRow}>
         {/* Weather Card */}
@@ -263,7 +273,25 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     borderWidth: 1,
     borderColor: theme.colors.border,
+    marginBottom: 8,
+  },
+  breakdownFormula: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: theme.colors.surfaceMuted,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     marginBottom: 10,
+  },
+  breakdownFormulaText: {
+    color: theme.colors.textSecondary,
+    fontSize: 10.5,
+    fontWeight: '600',
+    flex: 1,
   },
   departureBannerLeft: {
     flex: 1,

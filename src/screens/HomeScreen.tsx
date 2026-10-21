@@ -6,23 +6,44 @@ import {
   ScrollView,
   RefreshControl,
   FlatList,
-  Alert,
 } from 'react-native';
 import { Header } from '../components/Header';
-import { AiWelcomeCard } from '../components/AiWelcomeCard';
-import { CurrentLocationCard } from '../components/CurrentLocationCard';
 import { EventCard } from '../components/EventCard';
-import { DepartureAdvisoryCard } from '../components/DepartureAdvisoryCard';
-import { GeminiChatCard } from '../components/GeminiChatCard';
 import { SettingsModal } from '../components/SettingsModal';
+import { TripPlannerCard } from '../components/TripPlannerCard';
+import { GoogleMapRouteView } from '../components/GoogleMapRouteView';
+import { DepartureAlarmCard } from '../components/DepartureAlarmCard';
+import { AlarmRingingModal } from '../components/AlarmRingingModal';
 
-import { UserProfile, CalendarEvent, Coordinates, ScheduledDeparturePlan, AppSettings, ChatContext } from '../types';
+import {
+  UserProfile,
+  CalendarEvent,
+  Coordinates,
+  ScheduledDeparturePlan,
+  AppSettings,
+  DepartureAlarm,
+  RingtoneOption,
+} from '../types';
 import { getCurrentDeviceLocation } from '../services/location';
 import { fetchGoogleCalendarEvents } from '../services/googleCalendar';
 import { generateGeminiWelcomeGreeting } from '../services/gemini';
 import { orchestrateDeparturePlan } from '../services/orchestrator';
-import { sendImmediateTestAlert } from '../services/notifications';
 import { signOutUser } from '../services/supabase';
+import {
+  getStoredAlarm,
+  saveStoredAlarm,
+  getStoredRingtoneId,
+  saveStoredRingtoneId,
+} from '../services/storage';
+import {
+  scheduleAlarmNotification,
+  cancelAlarmNotification,
+} from '../services/notifications';
+import {
+  AVAILABLE_RINGTONES,
+  startAlarmSound,
+  stopAlarmSound,
+} from '../services/alarmAudio';
 import { theme } from '../config/theme';
 
 interface HomeScreenProps {
@@ -36,7 +57,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [departurePlan, setDeparturePlan] = useState<ScheduledDeparturePlan | null>(null);
 
-  const [aiGreeting, setAiGreeting] = useState<string>('Initializing Gemini Commute Intelligence...');
+  // Custom Trip Planner State
+  const [destination, setDestination] = useState<string>('North South University');
+  const [arrivalTime, setArrivalTime] = useState<Date>(() => {
+    const d = new Date();
+    d.setHours(8, 0, 0, 0);
+    if (Date.now() >= d.getTime()) {
+      d.setDate(d.getDate() + 1);
+    }
+    return d;
+  });
+  const [calculatingTrip, setCalculatingTrip] = useState<boolean>(false);
+  const [tripPlan, setTripPlan] = useState<ScheduledDeparturePlan | null>(null);
+
+  // Departure Alarm State
+  const [activeAlarm, setActiveAlarm] = useState<DepartureAlarm | null>(null);
+  const [selectedRingtoneId, setSelectedRingtoneId] = useState<string>('gentle-chime');
+  const [ringingModalVisible, setRingingModalVisible] = useState<boolean>(false);
+  const [ringingAlarmData, setRingingAlarmData] = useState<DepartureAlarm | null>(null);
+
+  const [aiGreeting, setAiGreeting] = useState<string>('Initializing Commute Intelligence...');
   const [loadingGreeting, setLoadingGreeting] = useState(false);
   const [loadingLocation, setLoadingLocation] = useState(false);
   const [loadingEvents, setLoadingEvents] = useState(false);
@@ -82,7 +122,50 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
     }
   }, [user.name]);
 
-  // 4. Calculate Departure Plan for an event
+  // 4. Auto Schedule Alarm for a departure plan
+  const scheduleAutoAlarmForPlan = useCallback(
+    async (plan: ScheduledDeparturePlan, offsetMins: number = 0) => {
+      try {
+        const departureDate = new Date(plan.calculatedDepartureTime);
+        const triggerDate = new Date(departureDate.getTime() - offsetMins * 60 * 1000);
+
+        const currentRingtoneId = await getStoredRingtoneId();
+        const tone = AVAILABLE_RINGTONES.find((r) => r.id === currentRingtoneId) || AVAILABLE_RINGTONES[0];
+
+        // Cancel previous scheduled notification if any
+        if (activeAlarm?.scheduledNotificationId) {
+          await cancelAlarmNotification(activeAlarm.scheduledNotificationId);
+        }
+
+        const newAlarm: DepartureAlarm = {
+          id: `alarm-${Date.now()}`,
+          title: plan.eventTitle,
+          destination: plan.destination,
+          eventStartTime: plan.eventStartTime,
+          departureTime: plan.calculatedDepartureTime,
+          alarmTriggerTime: triggerDate.toISOString(),
+          offsetMinutes: offsetMins,
+          ringtoneId: tone.id,
+          ringtoneName: tone.name,
+          isEnabled: true,
+          createdAt: new Date().toISOString(),
+        };
+
+        const notificationId = await scheduleAlarmNotification(newAlarm);
+        if (notificationId) {
+          newAlarm.scheduledNotificationId = notificationId;
+        }
+
+        setActiveAlarm(newAlarm);
+        await saveStoredAlarm(newAlarm);
+      } catch (err) {
+        console.warn('Auto alarm scheduling warning:', err);
+      }
+    },
+    [activeAlarm]
+  );
+
+  // 5. Calculate Departure Plan for an event
   const runOrchestration = useCallback(
     async (eventToAnalyze: CalendarEvent, currentCoords?: Coordinates | null) => {
       const activeCoords = currentCoords || location;
@@ -92,13 +175,46 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
       try {
         const plan = await orchestrateDeparturePlan(eventToAnalyze, activeCoords, user);
         setDeparturePlan(plan);
+        await scheduleAutoAlarmForPlan(plan);
       } catch (err) {
         console.error('Departure orchestration failed:', err);
       } finally {
         setLoadingPlan(false);
       }
     },
-    [location, user]
+    [location, user, scheduleAutoAlarmForPlan]
+  );
+
+  // 6. Calculate Custom Trip Departure Plan
+  const handleCalculateTrip = useCallback(
+    async (targetDestination?: string, targetTime?: Date, currentCoords?: Coordinates | null) => {
+      const activeCoords = currentCoords || location || (await loadLocation());
+      const dest = (targetDestination || destination).trim();
+      const arrival = targetTime || arrivalTime;
+
+      if (!activeCoords || !dest) return;
+
+      setCalculatingTrip(true);
+      try {
+        const tripEvent: CalendarEvent = {
+          id: `trip-${Date.now()}`,
+          title: `Trip to ${dest}`,
+          start: arrival.toISOString(),
+          end: new Date(arrival.getTime() + 60 * 60 * 1000).toISOString(),
+          location: dest,
+        };
+
+        const plan = await orchestrateDeparturePlan(tripEvent, activeCoords, user);
+        setTripPlan(plan);
+        setDeparturePlan(plan);
+        await scheduleAutoAlarmForPlan(plan);
+      } catch (err) {
+        console.error('Custom trip orchestration error:', err);
+      } finally {
+        setCalculatingTrip(false);
+      }
+    },
+    [location, destination, arrivalTime, user, loadLocation, scheduleAutoAlarmForPlan]
   );
 
   // Initial Boot Flow
@@ -106,12 +222,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
     let isMounted = true;
 
     const initialize = async () => {
+      // Restore persisted alarm & ringtone preference
+      const [savedAlarm, savedRingtone] = await Promise.all([
+        getStoredAlarm(),
+        getStoredRingtoneId(),
+      ]);
+
+      if (isMounted) {
+        if (savedAlarm) setActiveAlarm(savedAlarm);
+        if (savedRingtone) setSelectedRingtoneId(savedRingtone);
+      }
+
       const [coords, fetchedEvents] = await Promise.all([loadLocation(), loadEvents()]);
       if (!isMounted) return;
 
       loadGreeting(fetchedEvents);
 
-      if (fetchedEvents.length > 0) {
+      if (coords) {
+        handleCalculateTrip('North South University', undefined, coords);
+      } else if (fetchedEvents.length > 0) {
         setSelectedEvent(fetchedEvents[0]);
         runOrchestration(fetchedEvents[0], coords);
       }
@@ -123,47 +252,200 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
     };
   }, []);
 
+  // Monitor alarm trigger time in foreground
+  useEffect(() => {
+    if (!activeAlarm || !activeAlarm.isEnabled) return;
+
+    const interval = setInterval(() => {
+      const triggerTime = new Date(activeAlarm.alarmTriggerTime).getTime();
+      const now = Date.now();
+      // If alarm trigger time is reached (within a 2-minute window and not already ringing)
+      if (now >= triggerTime && now - triggerTime < 2 * 60 * 1000 && !ringingModalVisible) {
+        triggerAlarmRing(activeAlarm);
+      }
+    }, 4000);
+
+    return () => clearInterval(interval);
+  }, [activeAlarm, ringingModalVisible]);
+
+  // Alarm Ringing Trigger
+  const triggerAlarmRing = (alarmToRing: DepartureAlarm) => {
+    setRingingAlarmData(alarmToRing);
+    setRingingModalVisible(true);
+    startAlarmSound(alarmToRing.ringtoneId || selectedRingtoneId);
+  };
+
+  const handleDismissRinging = async () => {
+    stopAlarmSound();
+    setRingingModalVisible(false);
+    if (activeAlarm) {
+      const updated = { ...activeAlarm, isEnabled: false };
+      setActiveAlarm(updated);
+      await saveStoredAlarm(updated);
+    }
+  };
+
+  const handleSnoozeRinging = async () => {
+    stopAlarmSound();
+    setRingingModalVisible(false);
+    if (activeAlarm) {
+      const newTrigger = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+      const updated = { ...activeAlarm, alarmTriggerTime: newTrigger, isEnabled: true };
+      await scheduleAlarmNotification(updated);
+      setActiveAlarm(updated);
+      await saveStoredAlarm(updated);
+    }
+  };
+
+  const handleQuickAddAlarm = async (targetDate: Date) => {
+    try {
+      const currentRingtoneId = await getStoredRingtoneId();
+      const tone = AVAILABLE_RINGTONES.find((r) => r.id === currentRingtoneId) || AVAILABLE_RINGTONES[0];
+
+      if (activeAlarm?.scheduledNotificationId) {
+        await cancelAlarmNotification(activeAlarm.scheduledNotificationId);
+      }
+
+      const newAlarm: DepartureAlarm = {
+        id: `alarm-${Date.now()}`,
+        title: destination ? `Trip to ${destination}` : 'Scheduled Alarm',
+        destination: destination || 'Scheduled Destination',
+        eventStartTime: targetDate.toISOString(),
+        departureTime: targetDate.toISOString(),
+        alarmTriggerTime: targetDate.toISOString(),
+        offsetMinutes: 0,
+        ringtoneId: tone.id,
+        ringtoneName: tone.name,
+        isEnabled: true,
+        createdAt: new Date().toISOString(),
+      };
+
+      const notificationId = await scheduleAlarmNotification(newAlarm);
+      if (notificationId) {
+        newAlarm.scheduledNotificationId = notificationId;
+      }
+
+      setActiveAlarm(newAlarm);
+      await saveStoredAlarm(newAlarm);
+    } catch (err) {
+      console.warn('Manual alarm scheduling warning:', err);
+    }
+  };
+
+  const handleTweakAlarmTime = async (newIsoTime: string, isManual: boolean = true) => {
+    if (!activeAlarm) return;
+    if (activeAlarm.scheduledNotificationId) {
+      await cancelAlarmNotification(activeAlarm.scheduledNotificationId);
+    }
+    const updated: DepartureAlarm = {
+      ...activeAlarm,
+      alarmTriggerTime: newIsoTime,
+      departureTime: newIsoTime,
+      isManual,
+      isEnabled: true,
+    };
+    const notificationId = await scheduleAlarmNotification(updated);
+    if (notificationId) {
+      updated.scheduledNotificationId = notificationId;
+    }
+    setActiveAlarm(updated);
+    await saveStoredAlarm(updated);
+  };
+
+  // Alarm Card User Actions
+  const handleToggleAlarm = async (enabled: boolean) => {
+    if (!activeAlarm) return;
+    if (!enabled && activeAlarm.scheduledNotificationId) {
+      await cancelAlarmNotification(activeAlarm.scheduledNotificationId);
+    }
+    const updated = { ...activeAlarm, isEnabled: enabled };
+    if (enabled) {
+      const notificationId = await scheduleAlarmNotification(updated);
+      if (notificationId) updated.scheduledNotificationId = notificationId;
+    }
+    setActiveAlarm(updated);
+    await saveStoredAlarm(updated);
+  };
+
+  const handleSelectRingtone = async (ringtone: RingtoneOption) => {
+    setSelectedRingtoneId(ringtone.id);
+    await saveStoredRingtoneId(ringtone.id);
+    if (activeAlarm) {
+      const updated = { ...activeAlarm, ringtoneId: ringtone.id, ringtoneName: ringtone.name };
+      setActiveAlarm(updated);
+      await saveStoredAlarm(updated);
+    }
+  };
+
+  const handleChangeOffset = async (offsetMins: number) => {
+    if (!activeAlarm) return;
+    const departureDate = new Date(activeAlarm.departureTime);
+    const newTrigger = new Date(departureDate.getTime() - offsetMins * 60 * 1000).toISOString();
+    const updated = { ...activeAlarm, offsetMinutes: offsetMins, alarmTriggerTime: newTrigger };
+    if (updated.scheduledNotificationId) {
+      await cancelAlarmNotification(updated.scheduledNotificationId);
+    }
+    const notificationId = await scheduleAlarmNotification(updated);
+    if (notificationId) updated.scheduledNotificationId = notificationId;
+    setActiveAlarm(updated);
+    await saveStoredAlarm(updated);
+  };
+
+  const handleCancelAlarm = async () => {
+    if (activeAlarm?.scheduledNotificationId) {
+      await cancelAlarmNotification(activeAlarm.scheduledNotificationId);
+    }
+    setActiveAlarm(null);
+    await saveStoredAlarm(null);
+  };
+
+  const handleTestRing = () => {
+    const tone = AVAILABLE_RINGTONES.find((r) => r.id === selectedRingtoneId) || AVAILABLE_RINGTONES[0];
+    const testAlarm: DepartureAlarm = activeAlarm || {
+      id: 'test-alarm',
+      title: `Trip to ${destination}`,
+      destination: destination,
+      eventStartTime: arrivalTime.toISOString(),
+      departureTime: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      alarmTriggerTime: new Date().toISOString(),
+      offsetMinutes: 0,
+      ringtoneId: tone.id,
+      ringtoneName: tone.name,
+      isEnabled: true,
+      createdAt: new Date().toISOString(),
+    };
+    triggerAlarmRing(testAlarm);
+  };
+
   // Handle Event Selection
   const handleSelectEvent = (event: CalendarEvent) => {
     setSelectedEvent(event);
-    runOrchestration(event);
+    if (event.location) {
+      setDestination(event.location);
+    }
+    const evtStart = new Date(event.start);
+    if (!isNaN(evtStart.getTime())) {
+      setArrivalTime(evtStart);
+      handleCalculateTrip(event.location || event.title, evtStart);
+    } else {
+      runOrchestration(event);
+    }
   };
 
-  // Pull-to-refresh
+  // Refresh
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
       const [coords, fetchedEvents] = await Promise.all([loadLocation(), loadEvents()]);
-      await loadGreeting(fetchedEvents);
-      const target = selectedEvent || fetchedEvents[0];
-      if (target) {
-        await runOrchestration(target, coords);
+      loadGreeting(fetchedEvents);
+      if (selectedEvent) {
+        runOrchestration(selectedEvent, coords);
+      } else {
+        handleCalculateTrip(destination, arrivalTime, coords);
       }
     } finally {
       setRefreshing(false);
     }
-  };
-
-  // Schedule Alert Action
-  const handleScheduleAlert = () => {
-    if (!departurePlan) return;
-    setDeparturePlan((prev) => (prev ? { ...prev, isScheduled: true } : null));
-    Alert.alert(
-      'Departure Alert Scheduled',
-      `You will be notified prior to ${new Date(
-        departurePlan.calculatedDepartureTime
-      ).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} with context awareness for rain & traffic.`
-    );
-  };
-
-  // Immediate Test Notification Action
-  const handleTestNotification = async () => {
-    if (!departurePlan) return;
-    await sendImmediateTestAlert(
-      departurePlan.eventTitle,
-      departurePlan.analysis.contextAwareExplanation
-    );
-    Alert.alert('Test Notification Sent', 'Check your Android notification shade to see the context-aware alert!');
   };
 
   // User Logout
@@ -173,7 +455,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
   };
 
   const handleSettingsSaved = (newSettings: AppSettings) => {
-    // Re-run analysis with updated keys
     if (selectedEvent) {
       runOrchestration(selectedEvent);
     }
@@ -200,27 +481,46 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
           />
         }
       >
-        {/* Gemini AI Welcome Card */}
-        <AiWelcomeCard
-          greeting={aiGreeting}
-          loading={loadingGreeting}
-          onRefresh={() => loadGreeting(events)}
+        {/* 1. Destination Input, Time, & Calculated Departure Time Card */}
+        <TripPlannerCard
+          currentLocation={location}
+          loadingLocation={loadingLocation}
+          onRefreshLocation={loadLocation}
+          destination={destination}
+          onChangeDestination={setDestination}
+          arrivalTime={arrivalTime}
+          onChangeArrivalTime={setArrivalTime}
+          onCalculate={() => handleCalculateTrip(destination, arrivalTime)}
+          calculating={calculatingTrip}
+          plan={tripPlan || departurePlan}
         />
 
-        {/* Current Phone GPS Location */}
-        <CurrentLocationCard
-          location={location}
-          loading={loadingLocation}
-          onRefresh={loadLocation}
+        {/* 2. Dedicated Alarm Section */}
+        <DepartureAlarmCard
+          alarm={activeAlarm}
+          selectedRingtoneId={selectedRingtoneId}
+          onToggleAlarm={handleToggleAlarm}
+          onSelectRingtone={handleSelectRingtone}
+          onChangeOffset={handleChangeOffset}
+          onCancelAlarm={handleCancelAlarm}
+          onTestRing={handleTestRing}
+          onTweakAlarmTime={handleTweakAlarmTime}
+          onQuickAddAlarm={handleQuickAddAlarm}
         />
 
-        {/* Upcoming Google Calendar Events Header */}
+        {/* 3. Interactive Embedded Google Map Route View */}
+        <GoogleMapRouteView
+          origin={location}
+          destination={destination}
+          height={240}
+        />
+
+        {/* 4. Schedule Carousel */}
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Google Calendar Events</Text>
-          <Text style={styles.sectionBadge}>{events.length} Upcoming</Text>
+          <Text style={styles.sectionTitle}>Schedule</Text>
+          <Text style={styles.sectionBadge}>{events.length} Events</Text>
         </View>
 
-        {/* Horizontal Events Carousel */}
         <FlatList
           horizontal
           data={events}
@@ -236,32 +536,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
           showsHorizontalScrollIndicator={false}
           ListEmptyComponent={
             <Text style={styles.emptyEventsText}>
-              {loadingEvents ? 'Fetching Google Calendar events...' : 'No upcoming events found.'}
+              {loadingEvents ? 'Loading schedule...' : 'No events scheduled.'}
             </Text>
           }
         />
 
-        {/* Live Context Departure Advisory */}
-        <DepartureAdvisoryCard
-          plan={departurePlan}
-          loading={loadingPlan}
-          onScheduleAlert={handleScheduleAlert}
-          onSendTestNotification={handleTestNotification}
-        />
-
-        {/* Interactive Gemini AI Copilot Chat */}
-        <GeminiChatCard
-          context={{
-            user,
-            events,
-            location,
-            weather: departurePlan?.weather || null,
-            traffic: departurePlan?.traffic || null,
-            plan: departurePlan,
-          }}
-        />
-
-        <View style={{ height: 40 }} />
+        <View style={{ height: 24 }} />
       </ScrollView>
 
       {/* Settings Modal */}
@@ -269,6 +549,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
         visible={settingsVisible}
         onClose={() => setSettingsVisible(false)}
         onSaved={handleSettingsSaved}
+      />
+
+      {/* Alarm Ringing Overlay Modal */}
+      <AlarmRingingModal
+        visible={ringingModalVisible}
+        alarm={ringingAlarmData || activeAlarm}
+        onDismiss={handleDismissRinging}
+        onSnooze={handleSnoozeRinging}
       />
     </View>
   );
@@ -283,39 +571,37 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingBottom: 24,
+    paddingBottom: 20,
   },
   sectionHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    marginHorizontal: 16,
-    marginTop: 14,
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    marginTop: 10,
     marginBottom: 8,
   },
   sectionTitle: {
-    color: theme.colors.textPrimary,
     fontSize: 14,
     fontWeight: '700',
+    color: theme.colors.textPrimary,
   },
   sectionBadge: {
-    color: theme.colors.primaryDark,
     fontSize: 11,
-    fontWeight: '700',
-    backgroundColor: theme.colors.primaryLight,
-    borderWidth: 1,
-    borderColor: theme.colors.primaryBorder,
-    paddingHorizontal: 7,
+    fontWeight: '600',
+    color: theme.colors.textSecondary,
+    backgroundColor: theme.colors.surfaceMuted,
+    paddingHorizontal: 8,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: 10,
   },
   eventsListContent: {
     paddingHorizontal: 16,
-    paddingBottom: 2,
+    gap: 10,
   },
   emptyEventsText: {
     color: theme.colors.textMuted,
     fontSize: 12,
-    paddingVertical: 8,
+    paddingVertical: 14,
   },
 });

@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppSettings, UserProfile } from '../types';
+import { AppSettings, UserProfile, DepartureAlarm } from '../types';
 import { DEFAULT_SETTINGS, STORAGE_KEYS } from '../config/constants';
 
 export const getStoredSettings = async (): Promise<AppSettings> => {
@@ -12,6 +12,7 @@ export const getStoredSettings = async (): Promise<AppSettings> => {
       ...parsed,
       geminiApiKey: parsed.geminiApiKey || DEFAULT_SETTINGS.geminiApiKey,
       googleMapsApiKey: parsed.googleMapsApiKey || DEFAULT_SETTINGS.googleMapsApiKey,
+      googleClientId: parsed.googleClientId !== undefined ? parsed.googleClientId : DEFAULT_SETTINGS.googleClientId,
     };
   } catch (error) {
     console.warn('Failed to load settings from storage, using defaults:', error);
@@ -70,5 +71,44 @@ export const saveStoredGoogleToken = async (token: string | null): Promise<void>
     }
   } catch (error) {
     console.error('Failed to save Google token:', error);
+  }
+};
+
+export const getStoredAlarm = async (): Promise<DepartureAlarm | null> => {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.ACTIVE_ALARM);
+    return raw ? JSON.parse(raw) : null;
+  } catch (error) {
+    console.warn('Failed to retrieve active alarm:', error);
+    return null;
+  }
+};
+
+export const saveStoredAlarm = async (alarm: DepartureAlarm | null): Promise<void> => {
+  try {
+    if (alarm) {
+      await AsyncStorage.setItem(STORAGE_KEYS.ACTIVE_ALARM, JSON.stringify(alarm));
+    } else {
+      await AsyncStorage.removeItem(STORAGE_KEYS.ACTIVE_ALARM);
+    }
+  } catch (error) {
+    console.error('Failed to update active alarm in storage:', error);
+  }
+};
+
+export const getStoredRingtoneId = async (): Promise<string> => {
+  try {
+    const ringtone = await AsyncStorage.getItem(STORAGE_KEYS.SELECTED_RINGTONE);
+    return ringtone || 'gentle-chime';
+  } catch {
+    return 'gentle-chime';
+  }
+};
+
+export const saveStoredRingtoneId = async (ringtoneId: string): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(STORAGE_KEYS.SELECTED_RINGTONE, ringtoneId);
+  } catch (error) {
+    console.error('Failed to save preferred ringtone:', error);
   }
 };

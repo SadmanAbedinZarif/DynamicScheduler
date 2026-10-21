@@ -29,6 +29,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
   const [geminiApiKey, setGeminiApiKey] = useState('');
   const [googleMapsApiKey, setGoogleMapsApiKey] = useState('');
   const [openWeatherApiKey, setOpenWeatherApiKey] = useState('');
+  const [googleClientId, setGoogleClientId] = useState('');
   const [bufferMinutes, setBufferMinutes] = useState('15');
   const [saving, setSaving] = useState(false);
 
@@ -40,6 +41,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
         setGeminiApiKey(s.geminiApiKey || '');
         setGoogleMapsApiKey(s.googleMapsApiKey || '');
         setOpenWeatherApiKey(s.openWeatherApiKey || '');
+        setGoogleClientId(s.googleClientId || '');
         setBufferMinutes(String(s.advanceNoticeBufferMinutes || 15));
       });
     }
@@ -54,6 +56,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
         geminiApiKey,
         googleMapsApiKey,
         openWeatherApiKey,
+        googleClientId,
         advanceNoticeBufferMinutes: parseInt(bufferMinutes, 10) || 15,
       });
       onSaved(updated);
@@ -110,6 +113,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
               <Text style={styles.secureCardDescMaps}>
                 Pre-configured in environment. Computes live bottlenecks, transit distances, and traffic delays.
               </Text>
+            </View>
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Google OAuth Client ID</Text>
+              <TextInput
+                style={styles.input}
+                value={googleClientId}
+                onChangeText={setGoogleClientId}
+                placeholder="e.g. 123456789-abc.apps.googleusercontent.com"
+                placeholderTextColor={theme.colors.textMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <Text style={styles.hint}>From Google Cloud Console. Needed for Google Sign-In & Calendar sync.</Text>
             </View>
 
             <View style={styles.inputGroup}>

@@ -1,15 +1,28 @@
 import * as Location from 'expo-location';
 import { Coordinates } from '../types';
 
+const KNOWN_LANDMARKS: Record<string, { lat: number; lon: number; name: string }> = {
+  'north south university': { lat: 23.8151, lon: 90.4255, name: 'North South University, Bashundhara' },
+  'nsu': { lat: 23.8151, lon: 90.4255, name: 'North South University, Bashundhara' },
+  'dhanmondi': { lat: 23.7465, lon: 90.3760, name: 'Dhanmondi, Dhaka' },
+  'mirpur': { lat: 23.8071, lon: 90.3686, name: 'Mirpur, Dhaka' },
+  'uttara': { lat: 23.8759, lon: 90.3795, name: 'Uttara, Dhaka' },
+  'gulshan': { lat: 23.7925, lon: 90.4078, name: 'Gulshan, Dhaka' },
+  'aiub': { lat: 23.8222, lon: 90.4278, name: 'AIUB, Kuratoli, Dhaka' },
+  'brac university': { lat: 23.7744, lon: 90.4262, name: 'BRAC University, Merul Badda' },
+  'dhaka university': { lat: 23.7340, lon: 90.3928, name: 'University of Dhaka, Nilkhet' },
+  'banani': { lat: 23.7937, lon: 90.4066, name: 'Banani, Dhaka' },
+  'motijheel': { lat: 23.7330, lon: 90.4172, name: 'Motijheel Commercial Area, Dhaka' },
+};
+
 export const getCurrentDeviceLocation = async (): Promise<Coordinates> => {
   try {
     const { status } = await Location.requestForegroundPermissionsAsync();
     if (status !== 'granted') {
-      console.warn('Location permission was not granted. Using default coordinates.');
       return {
-        latitude: 37.7749,
-        longitude: -122.4194,
-        address: 'Downtown (Simulated Location)',
+        latitude: 23.8103,
+        longitude: 90.4125,
+        address: 'Bashundhara R/A, Dhaka',
       };
     }
 
@@ -40,11 +53,10 @@ export const getCurrentDeviceLocation = async (): Promise<Coordinates> => {
       address: addressStr,
     };
   } catch (err) {
-    console.warn('Failed to obtain device GPS coordinates:', err);
     return {
-      latitude: 37.7749,
-      longitude: -122.4194,
-      address: 'San Francisco, CA (Default)',
+      latitude: 23.8103,
+      longitude: 90.4125,
+      address: 'Bashundhara R/A, Dhaka',
     };
   }
 };
@@ -52,6 +64,18 @@ export const getCurrentDeviceLocation = async (): Promise<Coordinates> => {
 export const geocodeAddress = async (address: string): Promise<Coordinates | null> => {
   try {
     if (!address || address.trim().length === 0) return null;
+
+    const lower = address.toLowerCase().trim();
+    for (const [key, coords] of Object.entries(KNOWN_LANDMARKS)) {
+      if (lower.includes(key)) {
+        return {
+          latitude: coords.lat,
+          longitude: coords.lon,
+          address: coords.name,
+        };
+      }
+    }
+
     const results = await Location.geocodeAsync(address);
     if (results && results.length > 0) {
       return {
@@ -62,7 +86,6 @@ export const geocodeAddress = async (address: string): Promise<Coordinates | nul
     }
     return null;
   } catch (err) {
-    console.warn(`Geocoding error for address "${address}":`, err);
     return null;
   }
 };

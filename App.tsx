@@ -16,6 +16,7 @@ export default function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [settingsModalVisible, setSettingsModalVisible] = useState(false);
+  const [settingsVersion, setSettingsVersion] = useState(0);
 
   useEffect(() => {
     const bootstrap = async () => {
@@ -69,6 +70,7 @@ export default function App() {
             <LoginScreen
               onLoginSuccess={handleLoginSuccess}
               onOpenSettings={() => setSettingsModalVisible(true)}
+              settingsVersion={settingsVersion}
             />
           )}
 
@@ -76,7 +78,7 @@ export default function App() {
             visible={settingsModalVisible}
             onClose={() => setSettingsModalVisible(false)}
             onSaved={(newSettings: AppSettings) => {
-              // Updated settings stored
+              setSettingsVersion((v) => v + 1);
             }}
           />
         </SafeAreaView>

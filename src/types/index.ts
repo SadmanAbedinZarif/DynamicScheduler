@@ -61,6 +61,13 @@ export interface GeminiContextAnalysis {
   notificationBody: string;
 }
 
+export interface DepartureBreakdown {
+  transitMinutes: number;
+  rainBufferMinutes: number;
+  cushionBufferMinutes: number;
+  totalLeadMinutes: number;
+}
+
 export interface ScheduledDeparturePlan {
   id: string;
   eventId: string;
@@ -69,6 +76,7 @@ export interface ScheduledDeparturePlan {
   eventStartTime: string;
   calculatedDepartureTime: string;
   alertNotificationTime: string;
+  breakdown?: DepartureBreakdown;
   analysis: GeminiContextAnalysis;
   weather: WeatherCondition;
   traffic: TrafficRouteInfo;
@@ -82,6 +90,7 @@ export interface AppSettings {
   geminiApiKey: string;
   googleMapsApiKey: string;
   openWeatherApiKey: string;
+  googleClientId?: string;
   advanceNoticeBufferMinutes: number; // default extra buffer
 }
 
@@ -99,4 +108,27 @@ export interface ChatContext {
   weather?: WeatherCondition | null;
   traffic?: TrafficRouteInfo | null;
   plan?: ScheduledDeparturePlan | null;
+}
+
+export interface RingtoneOption {
+  id: string;
+  name: string;
+  description: string;
+  category: 'calm' | 'modern' | 'classic' | 'ambient';
+}
+
+export interface DepartureAlarm {
+  id: string;
+  title: string;
+  destination: string;
+  eventStartTime: string;
+  departureTime: string; // ISO string when departure must happen
+  alarmTriggerTime: string; // ISO string when alarm rings
+  offsetMinutes: number; // 0 for exact departure, 5 for 5 min before
+  ringtoneId: string;
+  ringtoneName: string;
+  isEnabled: boolean;
+  isManual?: boolean;
+  scheduledNotificationId?: string;
+  createdAt: string;
 }

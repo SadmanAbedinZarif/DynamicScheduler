@@ -167,17 +167,17 @@ export const fetchWeatherData = async (
     console.warn('Weather fetch error:', err);
   }
 
-  // Fallback default
+  // Fallback default (Clear / Partly Cloudy)
   return {
     locationName,
-    temperatureC: 21,
-    temperatureF: 70,
-    condition: 'Passing Rain Clouds',
-    hasRain: true,
-    precipitationProbability: 65,
-    rainIntensityMm: 2.4,
-    windSpeedKmh: 14,
-    weatherIcon: 'weather-rainy',
-    summary: '21°C • Light Rain Expected (Precipitation 65%)',
+    temperatureC: 28,
+    temperatureF: 82,
+    condition: 'Partly Cloudy',
+    hasRain: false,
+    precipitationProbability: 15,
+    rainIntensityMm: 0,
+    windSpeedKmh: 10,
+    weatherIcon: 'weather-partly-cloudy',
+    summary: '28°C • Partly Cloudy (Clear roads)',
   };
 };

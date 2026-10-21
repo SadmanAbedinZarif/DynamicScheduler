@@ -111,61 +111,71 @@ export const analyzeEventDepartureWithGemini = async (
   event: CalendarEvent,
   userLocation: string,
   weather: WeatherCondition,
-  traffic: TrafficRouteInfo
+  traffic: TrafficRouteInfo,
+  departureDate: Date,
+  breakdown: {
+    transitMinutes: number;
+    rainBufferMinutes: number;
+    cushionBufferMinutes: number;
+    totalLeadMinutes: number;
+  }
 ): Promise<GeminiContextAnalysis> => {
   const settings = await getStoredSettings();
   const eventDate = new Date(event.start);
-  const now = new Date();
+  const departureTimeStr = departureDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+  const eventTimeStr = eventDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
 
-  // Baseline algorithmic calculation
-  let dynamicBufferMinutes = settings.advanceNoticeBufferMinutes || 15;
   const reasons: string[] = [];
-
-  if (weather.hasRain) {
-    const extraRainBuffer = weather.rainIntensityMm && weather.rainIntensityMm > 3 ? 15 : 10;
-    dynamicBufferMinutes += extraRainBuffer;
-    reasons.push(`Rain detected (${weather.condition}, ${weather.precipitationProbability}% precipitation probability) - added +${extraRainBuffer}m buffer`);
-  }
-
+  reasons.push(`Travel time: ${breakdown.transitMinutes} mins (${traffic.distanceKm} km)`);
   if (traffic.trafficDelayMinutes > 0) {
-    reasons.push(`Live traffic delay (+${traffic.trafficDelayMinutes}m) detected along ${traffic.routeSummary}`);
+    reasons.push(`Traffic delay: +${traffic.trafficDelayMinutes} mins along ${traffic.routeSummary}`);
+  }
+  if (breakdown.rainBufferMinutes > 0) {
+    reasons.push(`Rain buffer: +${breakdown.rainBufferMinutes} mins (${weather.condition}, ${weather.precipitationProbability}% precipitation)`);
+  }
+  if (breakdown.cushionBufferMinutes > 0) {
+    reasons.push(`Arrival cushion: +${breakdown.cushionBufferMinutes} mins`);
   }
 
-  // Total transit required = traffic duration + buffer
-  const totalLeadMinutes = traffic.durationInTrafficMinutes + dynamicBufferMinutes;
-  const recommendedDepartureDate = new Date(eventDate.getTime() - totalLeadMinutes * 60 * 1000);
+  // Pure algorithmic fallback explanation (100% accurate)
+  let fallbackExplanation = `Depart by ${departureTimeStr} to reach ${event.location || event.title} comfortably before ${eventTimeStr}. Total lead time is ${breakdown.totalLeadMinutes} mins (${breakdown.transitMinutes}m driving`;
+  if (breakdown.rainBufferMinutes > 0) {
+    fallbackExplanation += `, +${breakdown.rainBufferMinutes}m rain buffer`;
+  }
+  if (breakdown.cushionBufferMinutes > 0) {
+    fallbackExplanation += `, +${breakdown.cushionBufferMinutes}m arrival cushion`;
+  }
+  fallbackExplanation += ').';
 
-  // If user has Gemini API key, use Gemini for human-level contextual reasoning
+  const defaultResult: GeminiContextAnalysis = {
+    welcomeGreeting: 'AI Route & Weather Advisory',
+    eventSummary: event.title,
+    recommendedDepartureTime: departureDate.toISOString(),
+    advanceNoticeMinutes: breakdown.cushionBufferMinutes,
+    departureBufferMinutes: breakdown.rainBufferMinutes + breakdown.cushionBufferMinutes,
+    urgencyLevel: weather.hasRain || traffic.trafficDelayMinutes > 10 ? 'HIGH' : 'MEDIUM',
+    reasons,
+    contextAwareExplanation: fallbackExplanation,
+    notificationTitle: `Depart by ${departureTimeStr} for ${event.title}`,
+    notificationBody: fallbackExplanation,
+  };
+
+  // If user has Gemini API key, use Gemini strictly for natural language explanation
   if (settings.geminiApiKey && settings.geminiApiKey.trim().length > 10) {
-    const prompt = `You are an AI Departure & Commute Intelligence engine.
-Calculate context-aware advance departure advice for this upcoming calendar event.
+    const prompt = `You are an AI Departure Advisor for DynamicScheduler.
+Commute Details:
+- Destination: "${event.location || event.title}"
+- Target Arrival Time: ${eventTimeStr}
+- Mathematically Computed Departure Time: ${departureTimeStr} (${breakdown.totalLeadMinutes} mins total lead time)
+- Transit Time in Traffic: ${breakdown.transitMinutes} mins (${traffic.distanceKm} km, delay: +${traffic.trafficDelayMinutes} mins)
+- Weather: ${weather.condition}, ${weather.temperatureC}°C, rain: ${weather.hasRain ? 'Yes' : 'No'} (${breakdown.rainBufferMinutes}m rain buffer)
+- Arrival Cushion: ${breakdown.cushionBufferMinutes} mins
 
-DATA:
-- Event: "${event.title}"
-- Event Scheduled Start: ${eventDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-- Destination: "${event.location || 'Destination'}"
-- Origin: "${userLocation}"
-- Transit Distance: ${traffic.distanceKm} km (${traffic.distanceMiles} miles)
-- Baseline Travel Duration: ${traffic.durationMinutes} mins
-- Current Duration in Live Traffic: ${traffic.durationInTrafficMinutes} mins (Traffic delay: ${traffic.trafficDelayMinutes} mins, Condition: ${traffic.trafficCondition})
-- Weather Condition: ${weather.condition}, Temp: ${weather.temperatureC}°C
-- Rain Status: ${weather.hasRain ? 'YES (Active or high likelihood rain)' : 'NO rain'}
-- Precipitation Probability: ${weather.precipitationProbability}%
-
-RETURN A STRICT VALID JSON OBJECT WITH THESE KEYS ONLY (no markdown fences, no extra text):
+Write a clear, concise 2-sentence explanation advising the user to depart by ${departureTimeStr} to arrive by ${eventTimeStr}. Return STRICT JSON only:
 {
-  "welcomeGreeting": "short line for this trip",
-  "eventSummary": "${event.title}",
-  "recommendedDepartureTime": "${recommendedDepartureDate.toISOString()}",
-  "advanceNoticeMinutes": ${dynamicBufferMinutes},
-  "departureBufferMinutes": ${dynamicBufferMinutes},
-  "urgencyLevel": "${traffic.trafficCondition === 'SEVERE' || weather.hasRain ? 'HIGH' : 'MEDIUM'}",
-  "reasons": [
-    ${reasons.map((r) => `"${r}"`).join(', ')}
-  ],
-  "contextAwareExplanation": "Write 2 clear sentences explaining explicitly to the user why they should depart at this specific time, specifically citing rain, traffic, or road conditions if applicable.",
-  "notificationTitle": "Time to Depart for ${event.title.replace(/"/g, '')}",
-  "notificationBody": "Contextual alert explaining departure time and why."
+  "contextAwareExplanation": "Write the 2 sentences here",
+  "notificationTitle": "Depart by ${departureTimeStr} for ${event.title.replace(/"/g, '')}",
+  "notificationBody": "One sentence summary"
 }`;
 
     for (const model of CANDIDATE_MODELS) {
@@ -193,31 +203,11 @@ RETURN A STRICT VALID JSON OBJECT WITH THESE KEYS ONLY (no markdown fences, no e
           const rawJsonText = json.candidates?.[0]?.content?.parts?.[0]?.text;
           if (rawJsonText) {
             const parsed = JSON.parse(rawJsonText);
-            const rawDepTime = parsed.recommendedDepartureTime;
-            const parsedTimeMs = rawDepTime ? new Date(rawDepTime).getTime() : NaN;
-            const validDepTime = !isNaN(parsedTimeMs)
-              ? new Date(rawDepTime).toISOString()
-              : recommendedDepartureDate.toISOString();
-            const validNoticeMins =
-              typeof parsed.advanceNoticeMinutes === 'number' && !isNaN(parsed.advanceNoticeMinutes)
-                ? parsed.advanceNoticeMinutes
-                : dynamicBufferMinutes;
-            const validBufferMins =
-              typeof parsed.departureBufferMinutes === 'number' && !isNaN(parsed.departureBufferMinutes)
-                ? parsed.departureBufferMinutes
-                : dynamicBufferMinutes;
-
             return {
-              welcomeGreeting: parsed.welcomeGreeting || 'Smart Departure Advisory Ready',
-              eventSummary: event.title,
-              recommendedDepartureTime: validDepTime,
-              advanceNoticeMinutes: validNoticeMins,
-              departureBufferMinutes: validBufferMins,
-              urgencyLevel: parsed.urgencyLevel || (weather.hasRain ? 'HIGH' : 'MEDIUM'),
-              reasons: Array.isArray(parsed.reasons) && parsed.reasons.length > 0 ? parsed.reasons : reasons,
-              contextAwareExplanation: parsed.contextAwareExplanation,
-              notificationTitle: parsed.notificationTitle || `Departure Alert: ${event.title}`,
-              notificationBody: parsed.notificationBody || parsed.contextAwareExplanation,
+              ...defaultResult,
+              contextAwareExplanation: parsed.contextAwareExplanation || fallbackExplanation,
+              notificationTitle: parsed.notificationTitle || defaultResult.notificationTitle,
+              notificationBody: parsed.notificationBody || defaultResult.notificationBody,
             };
           }
         }
@@ -227,33 +217,7 @@ RETURN A STRICT VALID JSON OBJECT WITH THESE KEYS ONLY (no markdown fences, no e
     }
   }
 
-  // High-fidelity algorithmic explanation
-  const departureTimeStr = recommendedDepartureDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const eventTimeStr = eventDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-  let explanation = `Depart by ${departureTimeStr} to reach "${event.title}" comfortably by ${eventTimeStr}. `;
-  if (weather.hasRain && traffic.trafficDelayMinutes > 5) {
-    explanation += `You are departing ${dynamicBufferMinutes} mins early because ${weather.condition.toLowerCase()} and a ${traffic.trafficDelayMinutes}-minute live traffic delay on your route require ${traffic.durationInTrafficMinutes} mins of travel time.`;
-  } else if (weather.hasRain) {
-    explanation += `We added an advance rain buffer because precipitation (${weather.precipitationProbability}%) is reported along your route.`;
-  } else if (traffic.trafficDelayMinutes > 5) {
-    explanation += `We factored in a ${traffic.trafficDelayMinutes}-minute traffic slowdown along ${traffic.routeSummary}.`;
-  } else {
-    explanation += `Route is currently clear with standard ${traffic.durationInTrafficMinutes} min travel time.`;
-  }
-
-  return {
-    welcomeGreeting: 'AI Route & Weather Advisory',
-    eventSummary: event.title,
-    recommendedDepartureTime: recommendedDepartureDate.toISOString(),
-    advanceNoticeMinutes: dynamicBufferMinutes,
-    departureBufferMinutes: dynamicBufferMinutes,
-    urgencyLevel: weather.hasRain || traffic.trafficDelayMinutes > 10 ? 'HIGH' : 'MEDIUM',
-    reasons: reasons.length > 0 ? reasons : ['Normal travel conditions', 'Standard arrival buffer'],
-    contextAwareExplanation: explanation,
-    notificationTitle: `⚠️ Depart by ${departureTimeStr} for ${event.title}`,
-    notificationBody: explanation,
-  };
+  return defaultResult;
 };
 
 /**

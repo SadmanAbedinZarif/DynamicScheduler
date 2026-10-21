@@ -1,5 +1,6 @@
 import { Coordinates, TrafficRouteInfo } from '../types';
 import { getStoredSettings } from './storage';
+import { geocodeAddress } from './location';
 
 /**
  * Calculates Haversine distance in kilometers between two GPS points
@@ -28,27 +29,33 @@ const calculateHaversineKm = (
  */
 export const fetchRouteAndTrafficInfo = async (
   origin: Coordinates,
-  destination: Coordinates | string
+  destination: Coordinates | string,
+  targetArrivalTime?: Date
 ): Promise<TrafficRouteInfo> => {
   const settings = await getStoredSettings();
 
+  let resolvedDestCoords: Coordinates | null = null;
+  if (typeof destination !== 'string') {
+    resolvedDestCoords = destination;
+  } else {
+    try {
+      resolvedDestCoords = await geocodeAddress(destination);
+    } catch {
+      // non-fatal
+    }
+  }
+
+  const destLat = resolvedDestCoords?.latitude ?? (origin.latitude + 0.04);
+  const destLon = resolvedDestCoords?.longitude ?? (origin.longitude + 0.03);
+
   const originQuery = `${origin.latitude},${origin.longitude}`;
-  const destQuery =
-    typeof destination === 'string'
-      ? destination
-      : `${destination.latitude},${destination.longitude}`;
+  const destQuery = `${destLat},${destLon}`;
+  const destDisplayName = typeof destination === 'string' ? destination : (destination.address || 'Destination');
 
   // 1. If Google Maps API Key is configured, attempt modern Google Routes API first, then Directions API
   if (settings.googleMapsApiKey && settings.googleMapsApiKey.trim().length > 10) {
     // Attempt modern Google Routes API
     try {
-      let destLat = origin.latitude + 0.085;
-      let destLon = origin.longitude + 0.065;
-      if (typeof destination !== 'string' && destination.latitude) {
-        destLat = destination.latitude;
-        destLon = destination.longitude;
-      }
-
       const routesUrl = 'https://routes.googleapis.com/directions/v2:computeRoutes';
       const routesRes = await fetch(routesUrl, {
         method: 'POST',
@@ -145,32 +152,28 @@ export const fetchRouteAndTrafficInfo = async (
 
 
   // 2. Fallback intelligent traffic simulation for instant testing/MVP demo
-  let destLat = origin.latitude + 0.085;
-  let destLon = origin.longitude + 0.065;
-  if (typeof destination !== 'string' && destination.latitude) {
-    destLat = destination.latitude;
-    destLon = destination.longitude;
-  }
-
   const rawDistKm = calculateHaversineKm(origin.latitude, origin.longitude, destLat, destLon);
-  const roadDistKm = Math.max(3.2, Number((rawDistKm * 1.35).toFixed(1))); // Road detour factor
-  const baseMinutes = Math.round((roadDistKm / 42) * 60); // Average city/highway speed ~42 km/h
+  const roadDistKm = Math.max(1.8, Number((rawDistKm * 1.35).toFixed(1))); // Road detour factor
 
-  // Add realistic congestion based on current hour
-  const currentHour = new Date().getHours();
-  const isRushHour = (currentHour >= 7 && currentHour <= 9) || (currentHour >= 16 && currentHour <= 19);
-  const trafficDelay = isRushHour ? 14 : 7;
+  // Target hour for rush hour detection (defaulting to current hour if not specified)
+  const commuteHour = targetArrivalTime ? targetArrivalTime.getHours() : new Date().getHours();
+  const isRushHour = (commuteHour >= 7 && commuteHour <= 10) || (commuteHour >= 16 && commuteHour <= 20);
+
+  // Realistic urban city speed (~20 km/h rush hour, ~30 km/h normal city flow)
+  const avgSpeedKmh = isRushHour ? 20 : 30;
+  const baseMinutes = Math.max(5, Math.round((roadDistKm / avgSpeedKmh) * 60));
+  const trafficDelay = isRushHour ? Math.max(6, Math.round(baseMinutes * 0.35)) : Math.max(2, Math.round(baseMinutes * 0.12));
   const trafficDuration = baseMinutes + trafficDelay;
 
   return {
-    origin: origin.address || 'Current GPS Location',
-    destination: typeof destination === 'string' ? destination : destination.address || 'Scheduled Destination',
+    origin: origin.address || originQuery,
+    destination: destDisplayName,
     distanceKm: roadDistKm,
     distanceMiles: Number((roadDistKm * 0.621371).toFixed(1)),
     durationMinutes: baseMinutes,
     durationInTrafficMinutes: trafficDuration,
     trafficDelayMinutes: trafficDelay,
     trafficCondition: isRushHour ? 'HEAVY' : 'MODERATE',
-    routeSummary: isRushHour ? 'Expressway (Moderate to Heavy Congestion)' : 'Main Ave & City Ring Road',
+    routeSummary: isRushHour ? 'Urban Arterial Corridor (Rush Hour Flow)' : 'City Route & Ring Road',
   };
 };

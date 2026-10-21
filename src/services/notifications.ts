@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import { ScheduledDeparturePlan } from '../types';
+import { ScheduledDeparturePlan, DepartureAlarm } from '../types';
 import { NOTIFICATION_CHANNELS } from '../config/constants';
 
 // Configure notification behavior when app is in foreground
@@ -38,6 +38,15 @@ export const initializeNotifications = async (): Promise<boolean> => {
         importance: Notifications.AndroidImportance.HIGH,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: '#6366F1',
+        sound: 'default',
+        enableVibrate: true,
+      });
+
+      await Notifications.setNotificationChannelAsync(NOTIFICATION_CHANNELS.DEPARTURE_ALARM, {
+        name: 'Exact Departure Alarm',
+        importance: Notifications.AndroidImportance.MAX,
+        vibrationPattern: [0, 500, 250, 500, 250, 500],
+        lightColor: '#EF4444',
         sound: 'default',
         enableVibrate: true,
       });
@@ -110,5 +119,60 @@ export const sendImmediateTestAlert = async (
     });
   } catch (err) {
     console.warn('Failed to send immediate test alert:', err);
+  }
+};
+
+/**
+ * Schedules an exact departure alarm notification
+ */
+export const scheduleAlarmNotification = async (
+  alarm: DepartureAlarm
+): Promise<string | null> => {
+  try {
+    const hasPermission = await initializeNotifications();
+    if (!hasPermission) return null;
+
+    const triggerDate = new Date(alarm.alarmTriggerTime);
+    const now = new Date();
+    const secondsUntilAlarm = Math.max(
+      1,
+      Math.round((triggerDate.getTime() - now.getTime()) / 1000)
+    );
+
+    const notificationId = await Notifications.scheduleNotificationAsync({
+      content: {
+        title: `⏰ Departure Alarm: ${alarm.title}`,
+        body: `Time to leave for ${alarm.destination}! Tap to view route and traffic.`,
+        sound: true,
+        data: {
+          isAlarm: true,
+          alarmId: alarm.id,
+          ringtoneId: alarm.ringtoneId,
+          destination: alarm.destination,
+        },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds: secondsUntilAlarm,
+        channelId: NOTIFICATION_CHANNELS.DEPARTURE_ALARM,
+      },
+    });
+
+    return notificationId;
+  } catch (err) {
+    console.warn('Failed to schedule alarm notification:', err);
+    return null;
+  }
+};
+
+/**
+ * Cancels a scheduled alarm notification
+ */
+export const cancelAlarmNotification = async (notificationId?: string): Promise<void> => {
+  if (!notificationId) return;
+  try {
+    await Notifications.cancelScheduledNotificationAsync(notificationId);
+  } catch (err) {
+    console.warn('Failed to cancel alarm notification:', err);
   }
 };
