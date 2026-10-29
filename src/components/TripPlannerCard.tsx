@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,8 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { Coordinates, ScheduledDeparturePlan } from '../types';
+import { Coordinates, ScheduledDeparturePlan, PlaceSuggestion } from '../types';
+import { fetchPlaceSuggestions } from '../services/places';
 import { theme } from '../config/theme';
 
 interface TripPlannerCardProps {
@@ -96,13 +97,45 @@ export const TripPlannerCard: React.FC<TripPlannerCardProps> = ({
 
   const upcoming7Days = getUpcoming7Days();
 
+  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const searchTimerRef = useRef<any>(null);
+
   useEffect(() => {
     setHourText(hours12.toString().padStart(2, '0'));
     setMinuteText(minutes.toString().padStart(2, '0'));
   }, [hours12, minutes]);
 
+  const handleDestinationChange = (text: string) => {
+    onChangeDestination(text);
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+
+    if (text.trim().length >= 2) {
+      setShowSuggestions(true);
+      setLoadingSuggestions(true);
+      searchTimerRef.current = setTimeout(async () => {
+        const results = await fetchPlaceSuggestions(text, currentLocation);
+        setSuggestions(results);
+        setLoadingSuggestions(false);
+      }, 180);
+    } else {
+      setSuggestions([]);
+      setShowSuggestions(false);
+      setLoadingSuggestions(false);
+    }
+  };
+
+  const handleSelectSuggestion = (suggestion: PlaceSuggestion) => {
+    onChangeDestination(suggestion.primaryText);
+    setShowSuggestions(false);
+    setSuggestions([]);
+  };
+
   const handleQuickDest = (dest: string) => {
     onChangeDestination(dest);
+    setShowSuggestions(false);
+    setSuggestions([]);
   };
 
   const handleSelectDay = (day: UpcomingDay) => {
@@ -282,7 +315,7 @@ export const TripPlannerCard: React.FC<TripPlannerCardProps> = ({
         </View>
       </View>
 
-      {/* Destination Input */}
+      {/* Destination Input with Autocomplete */}
       <View style={styles.fieldGroup}>
         <Text style={styles.fieldLabel}>Destination</Text>
         <View style={styles.inputWrapper}>
@@ -290,28 +323,79 @@ export const TripPlannerCard: React.FC<TripPlannerCardProps> = ({
           <TextInput
             style={styles.input}
             value={destination}
-            onChangeText={onChangeDestination}
-            placeholder="Enter destination"
+            onChangeText={handleDestinationChange}
+            onFocus={() => {
+              if (destination.trim().length >= 2 && suggestions.length > 0) {
+                setShowSuggestions(true);
+              }
+            }}
+            placeholder="Search destination (e.g. Debendra College, NSU)"
             placeholderTextColor={theme.colors.textMuted}
             returnKeyType="done"
           />
+          {loadingSuggestions ? (
+            <ActivityIndicator size="small" color={theme.colors.primary} style={styles.inputActionIcon} />
+          ) : destination.length > 0 ? (
+            <TouchableOpacity
+              onPress={() => {
+                onChangeDestination('');
+                setSuggestions([]);
+                setShowSuggestions(false);
+              }}
+              style={styles.inputActionIcon}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="close-circle" size={16} color={theme.colors.textMuted} />
+            </TouchableOpacity>
+          ) : null}
         </View>
 
+        {/* Google Maps Style Place Suggestions Dropdown */}
+        {showSuggestions && suggestions.length > 0 && (
+          <View style={styles.suggestionsContainer}>
+            {suggestions.map((item, index) => (
+              <TouchableOpacity
+                key={item.id}
+                style={[
+                  styles.suggestionItem,
+                  index === suggestions.length - 1 && styles.suggestionItemLast,
+                ]}
+                onPress={() => handleSelectSuggestion(item)}
+                activeOpacity={0.7}
+              >
+                <View style={styles.suggestionIconWrapper}>
+                  <Ionicons name="location-outline" size={18} color="#64748B" />
+                </View>
+                <View style={styles.suggestionTextWrapper}>
+                  <Text style={styles.suggestionPrimary} numberOfLines={1}>
+                    {item.primaryText}
+                  </Text>
+                  <Text style={styles.suggestionSecondary} numberOfLines={1}>
+                    {item.secondaryText}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
         {/* Quick Destination Chips */}
-        <View style={styles.chipRow}>
-          {QUICK_DESTINATIONS.map((dest) => (
-            <TouchableOpacity
-              key={dest}
-              onPress={() => handleQuickDest(dest)}
-              style={[styles.chip, destination === dest && styles.chipActive]}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.chipText, destination === dest && styles.chipTextActive]}>
-                {dest}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+        {!showSuggestions && (
+          <View style={styles.chipRow}>
+            {QUICK_DESTINATIONS.map((dest) => (
+              <TouchableOpacity
+                key={dest}
+                onPress={() => handleQuickDest(dest)}
+                style={[styles.chip, destination === dest && styles.chipActive]}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.chipText, destination === dest && styles.chipTextActive]}>
+                  {dest}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
       </View>
 
       {/* 1. Travel Date Selection (Upcoming 7 Days + Right Now) */}
@@ -795,6 +879,48 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     color: theme.colors.textPrimary,
     fontSize: 12.5,
+  },
+  inputActionIcon: {
+    padding: 3,
+  },
+  suggestionsContainer: {
+    backgroundColor: theme.colors.surface,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    marginTop: 5,
+    overflow: 'hidden',
+    ...theme.shadows.card,
+  },
+  suggestionItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+    gap: 10,
+  },
+  suggestionItemLast: {
+    borderBottomWidth: 0,
+  },
+  suggestionIconWrapper: {
+    width: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  suggestionTextWrapper: {
+    flex: 1,
+  },
+  suggestionPrimary: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: theme.colors.textPrimary,
+  },
+  suggestionSecondary: {
+    fontSize: 10.5,
+    color: theme.colors.textSecondary,
+    marginTop: 1,
   },
   chipRow: {
     flexDirection: 'row',

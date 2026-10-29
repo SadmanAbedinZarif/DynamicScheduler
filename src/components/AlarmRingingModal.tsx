@@ -6,6 +6,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   Animated,
+  Vibration,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { DepartureAlarm } from '../types';
@@ -28,6 +29,10 @@ export const AlarmRingingModal: React.FC<AlarmRingingModalProps> = ({
 
   useEffect(() => {
     if (visible) {
+      try {
+        Vibration.vibrate([0, 500, 250, 500], true);
+      } catch {}
+
       Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, {
@@ -44,7 +49,16 @@ export const AlarmRingingModal: React.FC<AlarmRingingModalProps> = ({
       ).start();
     } else {
       pulseAnim.setValue(1);
+      try {
+        Vibration.cancel();
+      } catch {}
     }
+
+    return () => {
+      try {
+        Vibration.cancel();
+      } catch {}
+    };
   }, [visible]);
 
   if (!visible || !alarm) return null;

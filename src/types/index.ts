@@ -126,6 +126,15 @@ export interface RingtoneOption {
   category: 'calm' | 'modern' | 'classic' | 'ambient';
 }
 
+export interface PlaceSuggestion {
+  id: string;
+  primaryText: string;
+  secondaryText: string;
+  fullAddress: string;
+  latitude?: number;
+  longitude?: number;
+}
+
 export interface DepartureAlarm {
   id: string;
   title: string;

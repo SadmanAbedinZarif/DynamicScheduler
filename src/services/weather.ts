@@ -117,7 +117,9 @@ export const fetchWeatherData = async (
         const targetMs = scheduleTime.getTime();
 
         for (let i = 0; i < data.hourly.time.length; i++) {
-          const entryTime = new Date(data.hourly.time[i]).getTime();
+          const rawTime = data.hourly.time[i];
+          const timeWithTz = rawTime.includes('+') || rawTime.endsWith('Z') ? rawTime : `${rawTime}+06:00`;
+          const entryTime = new Date(timeWithTz).getTime();
           const diff = Math.abs(entryTime - targetMs);
           if (diff < minDiff) {
             minDiff = diff;

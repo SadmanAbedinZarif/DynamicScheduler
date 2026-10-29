@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   ScrollView,
   RefreshControl,
   FlatList,
+  Vibration,
 } from 'react-native';
 import { Header } from '../components/Header';
 import { EventCard } from '../components/EventCard';
@@ -76,6 +77,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
   const [selectedRingtoneId, setSelectedRingtoneId] = useState<string>('gentle-chime');
   const [ringingModalVisible, setRingingModalVisible] = useState<boolean>(false);
   const [ringingAlarmData, setRingingAlarmData] = useState<DepartureAlarm | null>(null);
+  const lastRungAlarmIdRef = useRef<string | null>(null);
 
   const [aiGreeting, setAiGreeting] = useState<string>('Initializing Commute Intelligence...');
   const [loadingGreeting, setLoadingGreeting] = useState(false);
@@ -130,6 +132,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
         const departureDate = new Date(plan.calculatedDepartureTime);
         const triggerDate = new Date(departureDate.getTime() - offsetMins * 60 * 1000);
 
+        // If departure time has arrived or is immediate, trigger within 1.5 seconds so user is alerted
+        const finalTriggerDate = triggerDate.getTime() <= Date.now()
+          ? new Date(Date.now() + 1500)
+          : triggerDate;
+
         const currentRingtoneId = await getStoredRingtoneId();
         const tone = AVAILABLE_RINGTONES.find((r) => r.id === currentRingtoneId) || AVAILABLE_RINGTONES[0];
 
@@ -144,13 +151,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
           destination: plan.destination,
           eventStartTime: plan.eventStartTime,
           departureTime: plan.calculatedDepartureTime,
-          alarmTriggerTime: triggerDate.toISOString(),
+          alarmTriggerTime: finalTriggerDate.toISOString(),
           offsetMinutes: offsetMins,
           ringtoneId: tone.id,
           ringtoneName: tone.name,
           isEnabled: true,
           createdAt: new Date().toISOString(),
         };
+
+        lastRungAlarmIdRef.current = null;
 
         const notificationId = await scheduleAlarmNotification(newAlarm);
         if (notificationId) {
@@ -261,18 +270,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
     };
   }, []);
 
-  // Monitor alarm trigger time in foreground
+  // Monitor alarm trigger time in foreground (checks every 1 second)
   useEffect(() => {
     if (!activeAlarm || !activeAlarm.isEnabled) return;
 
     const interval = setInterval(() => {
       const triggerTime = new Date(activeAlarm.alarmTriggerTime).getTime();
       const now = Date.now();
-      // If alarm trigger time is reached (within a 2-minute window and not already ringing)
-      if (now >= triggerTime && now - triggerTime < 2 * 60 * 1000 && !ringingModalVisible) {
+      // If alarm trigger time is reached and not already ringing
+      if (
+        now >= triggerTime &&
+        now - triggerTime < 5 * 60 * 1000 &&
+        !ringingModalVisible &&
+        lastRungAlarmIdRef.current !== activeAlarm.id
+      ) {
+        lastRungAlarmIdRef.current = activeAlarm.id;
         triggerAlarmRing(activeAlarm);
       }
-    }, 4000);
+    }, 1000);
 
     return () => clearInterval(interval);
   }, [activeAlarm, ringingModalVisible]);
@@ -282,10 +297,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
     setRingingAlarmData(alarmToRing);
     setRingingModalVisible(true);
     startAlarmSound(alarmToRing.ringtoneId || selectedRingtoneId);
+    try {
+      Vibration.vibrate([0, 500, 250, 500], true);
+    } catch {}
   };
 
   const handleDismissRinging = async () => {
     stopAlarmSound();
+    try {
+      Vibration.cancel();
+    } catch {}
     setRingingModalVisible(false);
     if (activeAlarm) {
       const updated = { ...activeAlarm, isEnabled: false };
@@ -296,7 +317,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
 
   const handleSnoozeRinging = async () => {
     stopAlarmSound();
+    try {
+      Vibration.cancel();
+    } catch {}
     setRingingModalVisible(false);
+    lastRungAlarmIdRef.current = null;
     if (activeAlarm) {
       const newTrigger = new Date(Date.now() + 5 * 60 * 1000).toISOString();
       const updated = { ...activeAlarm, alarmTriggerTime: newTrigger, isEnabled: true };
@@ -315,19 +340,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
         await cancelAlarmNotification(activeAlarm.scheduledNotificationId);
       }
 
+      // If chosen time has already arrived, ring in 1.5 seconds so user is alerted
+      const finalTarget = targetDate.getTime() <= Date.now()
+        ? new Date(Date.now() + 1500)
+        : targetDate;
+
       const newAlarm: DepartureAlarm = {
         id: `alarm-${Date.now()}`,
         title: destination ? `Trip to ${destination}` : 'Scheduled Alarm',
         destination: destination || 'Scheduled Destination',
         eventStartTime: targetDate.toISOString(),
         departureTime: targetDate.toISOString(),
-        alarmTriggerTime: targetDate.toISOString(),
+        alarmTriggerTime: finalTarget.toISOString(),
         offsetMinutes: 0,
         ringtoneId: tone.id,
         ringtoneName: tone.name,
         isEnabled: true,
         createdAt: new Date().toISOString(),
       };
+
+      lastRungAlarmIdRef.current = null;
 
       const notificationId = await scheduleAlarmNotification(newAlarm);
       if (notificationId) {
@@ -346,9 +378,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
     if (activeAlarm.scheduledNotificationId) {
       await cancelAlarmNotification(activeAlarm.scheduledNotificationId);
     }
+    const tweakedDate = new Date(newIsoTime);
+    const finalTrigger = tweakedDate.getTime() <= Date.now()
+      ? new Date(Date.now() + 1500)
+      : tweakedDate;
+
+    lastRungAlarmIdRef.current = null;
+
     const updated: DepartureAlarm = {
       ...activeAlarm,
-      alarmTriggerTime: newIsoTime,
+      alarmTriggerTime: finalTrigger.toISOString(),
       departureTime: newIsoTime,
       isManual,
       isEnabled: true,
