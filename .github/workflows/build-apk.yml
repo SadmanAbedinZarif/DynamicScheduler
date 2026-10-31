@@ -104,9 +104,18 @@ jobs:
       - name: 🔑 Make gradlew executable
         run: chmod +x android/gradlew
 
-      - name: 🧪 Verify Metro Bundler & JS Assets
+      - name: 📦 Pre-bundle Production JS & Hermes Bytecode
         run: |
-          npx expo export:embed --platform android --dev false --reset-cache --entry-file index.ts --bundle-output /tmp/test.bundle --assets-dest /tmp/test-res --minify false
+          mkdir -p android/app/src/main/assets
+          npx expo export:embed \
+            --platform android \
+            --dev false \
+            --reset-cache \
+            --entry-file index.ts \
+            --bundle-output android/app/src/main/assets/index.android.bundle \
+            --assets-dest android/app/src/main/res/ \
+            --bytecode
+          ls -lh android/app/src/main/assets/index.android.bundle
         env:
           NODE_OPTIONS: "--max-old-space-size=4096"
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.EXPO_PUBLIC_SUPABASE_URL || 'https://ncahfqxhstivkhmxffgl.supabase.co' }}
@@ -116,10 +125,8 @@ jobs:
 
       - name: 🚀 Build Optimized Android Release APK
         working-directory: android
-        run: ./gradlew clean assembleRelease --no-daemon --stacktrace --info -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=512m"
+        run: ./gradlew assembleRelease -x createBundleReleaseJsAndAssets -x bundleReleaseJsAndAssets --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=512m"
         env:
-          NODE_PATH: ${{ github.workspace }}/node_modules
-          NODE_OPTIONS: "--max-old-space-size=4096"
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.EXPO_PUBLIC_SUPABASE_URL || 'https://ncahfqxhstivkhmxffgl.supabase.co' }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_GEMINI_API_KEY: ${{ secrets.EXPO_PUBLIC_GEMINI_API_KEY || 'AQ.Ab8RN6KEniCZuKYed0yBLtWNzT_PsBzJ6GRDfFn8S5wW17uYrQ' }}
