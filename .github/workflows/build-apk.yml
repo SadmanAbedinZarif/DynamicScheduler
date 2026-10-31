@@ -89,13 +89,29 @@ jobs:
             sed -i 's/PackageList(this).packages.apply {/PackageList(this).packages.apply { add(AppInstallerPackage())/g' android/app/src/main/java/com/dynamicscheduler/app/MainApplication.kt
           fi
 
+          # 5. Add ProGuard keep rules for native modules
+          echo "" >> android/app/proguard-rules.pro
+          echo "-keepclassmembers class * { @com.facebook.react.bridge.ReactMethod *; }" >> android/app/proguard-rules.pro
+          echo "-keep class com.dynamicscheduler.app.AppInstaller** { *; }" >> android/app/proguard-rules.pro
+
       - name: 🔑 Make gradlew executable
         run: chmod +x android/gradlew
 
+      - name: 🧪 Verify Metro Bundler & JS Assets
+        run: |
+          npx expo export:embed --platform android --dev false --reset-cache --entry-file index.ts --bundle-output /tmp/test.bundle --assets-dest /tmp/test-res --minify false
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.EXPO_PUBLIC_SUPABASE_URL || 'https://ncahfqxhstivkhmxffgl.supabase.co' }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+          EXPO_PUBLIC_GEMINI_API_KEY: ${{ secrets.EXPO_PUBLIC_GEMINI_API_KEY || 'AQ.Ab8RN6KEniCZuKYed0yBLtWNzT_PsBzJ6GRDfFn8S5wW17uYrQ' }}
+          EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || 'AIzaSyCzB09dUaFuT8eiIJ5zEGIPaQWFMDYZ-fE' }}
+
       - name: 🚀 Build Optimized Android Release APK
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=512m"
+        run: ./gradlew assembleRelease --no-daemon --stacktrace --info -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=512m"
         env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.EXPO_PUBLIC_SUPABASE_URL || 'https://ncahfqxhstivkhmxffgl.supabase.co' }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_GEMINI_API_KEY: ${{ secrets.EXPO_PUBLIC_GEMINI_API_KEY || 'AQ.Ab8RN6KEniCZuKYed0yBLtWNzT_PsBzJ6GRDfFn8S5wW17uYrQ' }}
