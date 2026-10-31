@@ -13,7 +13,6 @@
     },
     "android": {
       "package": "com.dynamicscheduler.app",
-      "launchMode": "singleTask",
       "intentFilters": [
         {
           "action": "VIEW",

@@ -55,6 +55,7 @@ jobs:
       - name: 🔨 Generate Android Native Prebuild
         run: npx expo prebuild --platform android --clean --no-install
         env:
+          NODE_PATH: ${{ github.workspace }}/node_modules
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.EXPO_PUBLIC_SUPABASE_URL || 'https://ncahfqxhstivkhmxffgl.supabase.co' }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_GEMINI_API_KEY: ${{ secrets.EXPO_PUBLIC_GEMINI_API_KEY || 'AQ.Ab8RN6KEniCZuKYed0yBLtWNzT_PsBzJ6GRDfFn8S5wW17uYrQ' }}
@@ -111,6 +112,7 @@ jobs:
         working-directory: android
         run: ./gradlew clean assembleRelease --no-daemon --stacktrace --info -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=512m"
         env:
+          NODE_PATH: ${{ github.workspace }}/node_modules
           NODE_OPTIONS: "--max-old-space-size=4096"
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.EXPO_PUBLIC_SUPABASE_URL || 'https://ncahfqxhstivkhmxffgl.supabase.co' }}
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
