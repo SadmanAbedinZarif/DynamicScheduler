@@ -2,7 +2,7 @@
   "expo": {
     "name": "DynamicScheduler",
     "slug": "dynamicscheduler",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "dynamicscheduler",
@@ -48,7 +48,7 @@
         "RECEIVE_BOOT_COMPLETED",
         "VIBRATE"
       ],
-      "versionCode": 2
+      "versionCode": 3
     },
     "plugins": [
       [
