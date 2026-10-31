@@ -44,6 +44,8 @@ jobs:
 
       - name: ⚙️ Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
       - name: 🏷️ Extract Version from package.json
         id: get_version
@@ -59,6 +61,13 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_GEMINI_API_KEY: ${{ secrets.EXPO_PUBLIC_GEMINI_API_KEY || 'AQ.Ab8RN6KEniCZuKYed0yBLtWNzT_PsBzJ6GRDfFn8S5wW17uYrQ' }}
           EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || 'AIzaSyCzB09dUaFuT8eiIJ5zEGIPaQWFMDYZ-fE' }}
+
+      - name: 🔧 Pin Android Gradle Toolchain to 8.7 (Expo SDK 57 & RN 0.86 Compatible)
+        run: |
+          cd android
+          sed -i 's#distributionUrl=.*#distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-bin.zip#' gradle/wrapper/gradle-wrapper.properties
+          sed -i "s#classpath('com.android.tools.build:gradle')#classpath('com.android.tools.build:gradle:8.7.2')#" build.gradle
+          ./gradlew --version
 
       - name: ⚡ Enforce Size Optimizations & Native Modules
         run: |
@@ -109,7 +118,7 @@ jobs:
 
       - name: 🚀 Build Optimized Android Release APK
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon --stacktrace --info -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=512m"
+        run: ./gradlew clean assembleRelease --no-daemon --stacktrace --info -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=512m"
         env:
           NODE_OPTIONS: "--max-old-space-size=4096"
           EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.EXPO_PUBLIC_SUPABASE_URL || 'https://ncahfqxhstivkhmxffgl.supabase.co' }}
