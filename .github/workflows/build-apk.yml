@@ -30,6 +30,13 @@ jobs:
           node-version: 22
           cache: 'npm'
 
+      - name: 🔗 Ensure Node is globally linked in system PATH
+        run: |
+          sudo ln -sf $(which node) /usr/local/bin/node || true
+          sudo ln -sf $(which node) /usr/bin/node || true
+          echo "Node binary: $(which node)"
+          node -v
+
       - name: ☕ Setup Java JDK 17
         uses: actions/setup-java@v4
         with:
@@ -44,8 +51,6 @@ jobs:
 
       - name: ⚙️ Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
 
       - name: 🏷️ Extract Version from package.json
         id: get_version
@@ -61,13 +66,6 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
           EXPO_PUBLIC_GEMINI_API_KEY: ${{ secrets.EXPO_PUBLIC_GEMINI_API_KEY || 'AQ.Ab8RN6KEniCZuKYed0yBLtWNzT_PsBzJ6GRDfFn8S5wW17uYrQ' }}
           EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || 'AIzaSyCzB09dUaFuT8eiIJ5zEGIPaQWFMDYZ-fE' }}
-
-      - name: 🔧 Pin Android Gradle Toolchain to 8.7 (Expo SDK 57 & RN 0.86 Compatible)
-        run: |
-          cd android
-          sed -i 's#distributionUrl=.*#distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-bin.zip#' gradle/wrapper/gradle-wrapper.properties
-          sed -i "s#classpath('com.android.tools.build:gradle')#classpath('com.android.tools.build:gradle:8.7.2')#" build.gradle
-          ./gradlew --version
 
       - name: ⚡ Enforce Size Optimizations & Native Modules
         run: |
