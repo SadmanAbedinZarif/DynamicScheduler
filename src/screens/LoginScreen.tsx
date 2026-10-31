@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -8,22 +8,9 @@ import {
   ScrollView,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import * as WebBrowser from 'expo-web-browser';
-import * as AuthSession from 'expo-auth-session';
-
-import { signInWithDemo } from '../services/supabase';
-import {
-  GOOGLE_DISCOVERY,
-  GOOGLE_SCOPES,
-  getGoogleRedirectUri,
-  completeGoogleSignIn,
-} from '../services/googleAuth';
-import { getStoredSettings } from '../services/storage';
+import { signInWithGoogle, signInWithDemo } from '../services/supabase';
 import { UserProfile } from '../types';
 import { theme } from '../config/theme';
-
-// Enable WebBrowser auto-close on return
-WebBrowser.maybeCompleteAuthSession();
 
 interface LoginScreenProps {
   onLoginSuccess: (user: UserProfile) => void;
@@ -34,111 +21,26 @@ interface LoginScreenProps {
 export const LoginScreen: React.FC<LoginScreenProps> = ({
   onLoginSuccess,
   onOpenSettings,
-  settingsVersion = 0,
 }) => {
-  const [googleClientId, setGoogleClientId] = useState<string>('');
   const [loadingGoogle, setLoadingGoogle] = useState(false);
   const [loadingDemo, setLoadingDemo] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [showConfigNotice, setShowConfigNotice] = useState(false);
-
-  // Load configured Client ID from storage or environment
-  useEffect(() => {
-    let isMounted = true;
-    getStoredSettings().then((s) => {
-      if (isMounted) {
-        setGoogleClientId(s.googleClientId?.trim() || '');
-      }
-    });
-    return () => {
-      isMounted = false;
-    };
-  }, [settingsVersion]);
-
-  const redirectUri = getGoogleRedirectUri();
-
-  // Initialize standard Expo AuthRequest hook
-  const [request, response, promptAsync] = AuthSession.useAuthRequest(
-    {
-      clientId: googleClientId || 'unconfigured',
-      scopes: GOOGLE_SCOPES,
-      responseType: AuthSession.ResponseType.Token,
-      redirectUri,
-      usePKCE: false,
-    },
-    GOOGLE_DISCOVERY
-  );
-
-  // Handle redirect response from Google
-  useEffect(() => {
-    if (response?.type === 'success') {
-      const accessToken =
-        response.params?.access_token ||
-        (response.authentication as any)?.accessToken;
-
-      if (accessToken) {
-        processGoogleAccessToken(accessToken);
-      } else {
-        setLoadingGoogle(false);
-        setErrorMessage('Authentication succeeded but no access token was returned.');
-      }
-    } else if (response?.type === 'error') {
-      setLoadingGoogle(false);
-      setErrorMessage(response.error?.message || 'Google Sign-In failed.');
-    } else if (response?.type === 'cancel' || response?.type === 'dismiss') {
-      setLoadingGoogle(false);
-    }
-  }, [response]);
-
-  const processGoogleAccessToken = async (token: string) => {
-    setLoadingGoogle(true);
-    setErrorMessage(null);
-    try {
-      const user = await completeGoogleSignIn(token);
-      onLoginSuccess(user);
-    } catch (err: any) {
-      console.error('Profile fetch failed:', err);
-      setErrorMessage(err?.message || 'Could not fetch Google profile.');
-    } finally {
-      setLoadingGoogle(false);
-    }
-  };
 
   const handleGoogleSignIn = async () => {
     setErrorMessage(null);
-
-    // Refresh client ID in case it was just saved in Settings
-    const latestSettings = await getStoredSettings();
-    const activeClientId = latestSettings.googleClientId?.trim() || googleClientId;
-
-    if (!activeClientId) {
-      setShowConfigNotice(true);
-      return;
-    }
-
-    if (!request) {
-      setErrorMessage('Google Sign-In service is initializing. Please tap again in a moment.');
-      return;
-    }
-
     setLoadingGoogle(true);
     try {
-      const result = await promptAsync();
-      if (result.type === 'success') {
-        const accessToken =
-          result.params?.access_token ||
-          (result.authentication as any)?.accessToken;
-        if (accessToken) {
-          await processGoogleAccessToken(accessToken);
-        }
-      } else if (result.type === 'error') {
-        setErrorMessage(result.error?.message || 'Google authentication error.');
-        setLoadingGoogle(false);
-      } else {
-        setLoadingGoogle(false);
+      const { user, error } = await signInWithGoogle();
+      if (user) {
+        onLoginSuccess(user);
+      } else if (error) {
+        setErrorMessage(error);
       }
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Failed to open Google login prompt.');
+      setErrorMessage(
+        err?.message || 'Google Sign-In failed. Please check your Supabase setup or use Demo Mode.'
+      );
+    } finally {
       setLoadingGoogle(false);
     }
   };
@@ -164,11 +66,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           <MaterialCommunityIcons name="clock-time-four" size={28} color={theme.colors.primary} />
         </View>
         <Text style={styles.appName}>DynamicScheduler</Text>
+        <Text style={styles.tagline}>
+          AI-Powered Dynamic Departure Advisories & Commute Scheduling
+        </Text>
       </View>
 
+      {/* Error Banner */}
       {errorMessage && (
         <View style={styles.errorBox}>
-          <Ionicons name="warning" size={15} color={theme.colors.danger} />
+          <Ionicons name="warning" size={16} color={theme.colors.danger} />
           <Text style={styles.errorText}>{errorMessage}</Text>
           <TouchableOpacity onPress={() => setErrorMessage(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Ionicons name="close" size={14} color={theme.colors.dangerText} />
@@ -176,43 +82,50 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
         </View>
       )}
 
-      {/* Client ID Configuration Notice if not yet provided */}
-      {showConfigNotice && (
-        <View style={styles.noticeCard}>
-          <View style={styles.noticeHeader}>
-            <Ionicons name="information-circle" size={18} color={theme.colors.info} />
-            <Text style={styles.noticeTitle}>Google Client ID Setup</Text>
-            <TouchableOpacity onPress={() => setShowConfigNotice(false)}>
-              <Ionicons name="close" size={16} color={theme.colors.textMuted} />
-            </TouchableOpacity>
+      {/* Feature Highlights */}
+      <View style={styles.featureList}>
+        <View style={styles.featureItem}>
+          <View style={[styles.featureIcon, { backgroundColor: '#EEF2FF' }]}>
+            <Ionicons name="calendar-outline" size={18} color={theme.colors.primary} />
           </View>
-          <Text style={styles.noticeDesc}>
-            To log in with your personal Google account and sync your calendar, add your Google OAuth Client ID in Settings.
-          </Text>
-          <View style={styles.noticeActions}>
-            <TouchableOpacity
-              style={styles.noticeButtonPrimary}
-              onPress={() => {
-                setShowConfigNotice(false);
-                onOpenSettings();
-              }}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="settings-outline" size={14} color={theme.colors.textInverse} />
-              <Text style={styles.noticeButtonPrimaryText}>Open Settings</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.noticeButtonSecondary}
-              onPress={handleDemoSignIn}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.noticeButtonSecondaryText}>Use Demo Mode</Text>
-            </TouchableOpacity>
+          <View style={styles.featureText}>
+            <Text style={styles.featureTitle}>Google Calendar Sync</Text>
+            <Text style={styles.featureDesc}>Extracts upcoming events, scheduled times, and destination locations</Text>
           </View>
         </View>
-      )}
 
-      {/* Auth Actions */}
+        <View style={styles.featureItem}>
+          <View style={[styles.featureIcon, { backgroundColor: '#F0FDF4' }]}>
+            <Ionicons name="navigate-outline" size={18} color="#16A34A" />
+          </View>
+          <View style={styles.featureText}>
+            <Text style={styles.featureTitle}>Live Traffic & Detour Models</Text>
+            <Text style={styles.featureDesc}>Calibrated for Dhaka rush hours, flyovers, and route bottlenecks</Text>
+          </View>
+        </View>
+
+        <View style={styles.featureItem}>
+          <View style={[styles.featureIcon, { backgroundColor: '#E0F2FE' }]}>
+            <Ionicons name="rainy-outline" size={18} color={theme.colors.info} />
+          </View>
+          <View style={styles.featureText}>
+            <Text style={styles.featureTitle}>Precipitation & Rain Guard</Text>
+            <Text style={styles.featureDesc}>Open-Meteo forecasts + 30-year climate baselines prevent waterlogging delays</Text>
+          </View>
+        </View>
+
+        <View style={styles.featureItem}>
+          <View style={[styles.featureIcon, { backgroundColor: '#FEF3C7' }]}>
+            <Ionicons name="sparkles-outline" size={18} color="#D97706" />
+          </View>
+          <View style={styles.featureText}>
+            <Text style={styles.featureTitle}>Gemini AI Commute Reasoning</Text>
+            <Text style={styles.featureDesc}>Synthesizes weather, traffic, and buffers into exact departure notifications</Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Auth Action Buttons */}
       <View style={styles.actionSection}>
         <TouchableOpacity
           style={styles.googleBtn}
@@ -252,7 +165,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           activeOpacity={0.7}
         >
           <Ionicons name="settings-outline" size={14} color={theme.colors.textSecondary} />
-          <Text style={styles.configBtnText}>Configure API Keys & Settings</Text>
+          <Text style={styles.configBtnText}>Configure Supabase & API Settings</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
@@ -269,7 +182,7 @@ const styles = StyleSheet.create({
   },
   brandHero: {
     alignItems: 'center',
-    marginBottom: 28,
+    marginBottom: 24,
   },
   logoBadge: {
     width: 58,
@@ -280,13 +193,21 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.primaryBorder,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 14,
+    marginBottom: 12,
   },
   appName: {
     color: theme.colors.textPrimary,
     fontSize: 26,
     fontWeight: '800',
     letterSpacing: -0.5,
+  },
+  tagline: {
+    color: theme.colors.textSecondary,
+    fontSize: 12.5,
+    textAlign: 'center',
+    marginTop: 6,
+    lineHeight: 18,
+    maxWidth: 300,
   },
   errorBox: {
     flexDirection: 'row',
@@ -304,63 +225,39 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     flex: 1,
   },
-  noticeCard: {
-    backgroundColor: theme.colors.infoLight,
-    borderColor: theme.colors.infoBorder,
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 14,
-    marginBottom: 16,
-  },
-  noticeHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 6,
-  },
-  noticeTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: theme.colors.infoText,
-    flex: 1,
-    marginLeft: 6,
-  },
-  noticeDesc: {
-    fontSize: 11.5,
-    color: theme.colors.textSecondary,
-    lineHeight: 16,
-    marginBottom: 12,
-  },
-  noticeActions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  noticeButtonPrimary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    backgroundColor: theme.colors.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 6,
-  },
-  noticeButtonPrimaryText: {
-    color: theme.colors.textInverse,
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
-  noticeButtonSecondary: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 6,
+  featureList: {
     backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 20,
+    gap: 12,
+    ...theme.shadows.card,
   },
-  noticeButtonSecondaryText: {
+  featureItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  featureIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  featureText: {
+    flex: 1,
+  },
+  featureTitle: {
+    color: theme.colors.textPrimary,
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  featureDesc: {
     color: theme.colors.textSecondary,
-    fontSize: 11.5,
-    fontWeight: '600',
+    fontSize: 11,
+    marginTop: 1,
+    lineHeight: 15,
   },
   actionSection: {
     gap: 10,

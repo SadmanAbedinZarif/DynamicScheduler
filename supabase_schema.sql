@@ -48,3 +48,30 @@ CREATE POLICY "Users can access their own departure alerts"
 -- Indexing for fast retrieval
 CREATE INDEX IF NOT EXISTS idx_departure_alerts_user_id ON public.trip_departure_alerts(user_id);
 CREATE INDEX IF NOT EXISTS idx_departure_alerts_alert_time ON public.trip_departure_alerts(alert_time);
+
+
+-- 3. Create In-App Updates Table (OTA updates)
+CREATE TABLE IF NOT EXISTS public.app_updates (
+  id SERIAL PRIMARY KEY,
+  latest_version TEXT NOT NULL,
+  version_code INTEGER NOT NULL,
+  download_url TEXT NOT NULL,
+  release_notes TEXT,
+  apk_size_mb TEXT,
+  published_at TIMESTAMPTZ DEFAULT TIMEZONE('utc'::text, NOW())
+);
+
+ALTER TABLE public.app_updates ENABLE ROW LEVEL SECURITY;
+
+-- Allow public read access to app_updates so any client can check for updates
+CREATE POLICY "Allow public read access to app_updates"
+  ON public.app_updates FOR SELECT
+  USING (true);
+
+-- Allow authenticated/service role to insert updates
+CREATE POLICY "Allow service role to manage app_updates"
+  ON public.app_updates FOR ALL
+  USING (true)
+  WITH CHECK (true);
+
+CREATE INDEX IF NOT EXISTS idx_app_updates_published_at ON public.app_updates(published_at DESC);

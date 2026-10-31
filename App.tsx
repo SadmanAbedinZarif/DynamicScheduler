@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, View, ActivityIndicator, Platform } from 'react-native';
+import { StyleSheet, ActivityIndicator, Platform, Linking } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -7,9 +7,16 @@ import * as ScreenOrientation from 'expo-screen-orientation';
 import { LoginScreen } from './src/screens/LoginScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { SettingsModal } from './src/components/SettingsModal';
+import { AppUpdateModal } from './src/components/AppUpdateModal';
 import { UserProfile, AppSettings } from './src/types';
-import { getStoredUser, saveStoredUser } from './src/services/storage';
+import { getStoredUser, saveStoredUser, saveStoredGoogleToken } from './src/services/storage';
 import { initializeNotifications } from './src/services/notifications';
+import { checkForAppUpdates, AppUpdateInfo } from './src/services/AppUpdateService';
+import {
+  getSupabaseClient,
+  handleAuthRedirectUrl,
+  createUserProfileFromSession,
+} from './src/services/supabase';
 import { theme } from './src/config/theme';
 
 export default function App() {
@@ -17,8 +24,12 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [settingsModalVisible, setSettingsModalVisible] = useState(false);
   const [settingsVersion, setSettingsVersion] = useState(0);
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [updateModalVisible, setUpdateModalVisible] = useState(false);
 
   useEffect(() => {
+    let authUnsubscribe: (() => void) | undefined;
+
     const bootstrap = async () => {
       try {
         // Enforce portrait-only orientation so auto-rotate on Android does not affect the app
@@ -31,9 +42,85 @@ export default function App() {
         }
 
         await initializeNotifications();
+
+        // 1. Restore cached local user if present
         const storedUser = await getStoredUser();
         if (storedUser) {
           setUser(storedUser);
+        }
+
+        // Check for in-app OTA updates from Supabase
+        checkForAppUpdates()
+          .then((info) => {
+            if (info.hasUpdate) {
+              setUpdateInfo(info);
+              setUpdateModalVisible(true);
+            }
+          })
+          .catch((err) => console.warn('App update check error:', err));
+
+        // 2. Setup Supabase onAuthStateChange listener for session changes
+        try {
+          const supabase = await getSupabaseClient();
+          const { data: authListener } = supabase.auth.onAuthStateChange(
+            async (event, session) => {
+              if (session?.user) {
+                const profile = createUserProfileFromSession(session);
+                setUser(profile);
+                await saveStoredUser(profile);
+                if (session.provider_token) {
+                  await saveStoredGoogleToken(session.provider_token);
+                }
+              } else if (event === 'SIGNED_OUT') {
+                const current = await getStoredUser();
+                // Avoid logging out if demo user is active
+                if (current && current.id !== 'demo-user-123') {
+                  setUser(null);
+                  await saveStoredUser(null);
+                  await saveStoredGoogleToken(null);
+                }
+              }
+            }
+          );
+          authUnsubscribe = () => authListener.subscription.unsubscribe();
+        } catch (authInitErr) {
+          console.warn('Supabase auth state listener warning:', authInitErr);
+        }
+
+        // 3. Cold Launch: Check initial URL for deep link tokens (Mobile & Web)
+        const initialUrl = await Linking.getInitialURL();
+        if (
+          initialUrl &&
+          (initialUrl.includes('auth-callback') ||
+            initialUrl.includes('access_token') ||
+            initialUrl.includes('code='))
+        ) {
+          try {
+            const profile = await handleAuthRedirectUrl(initialUrl);
+            if (profile) {
+              setUser(profile);
+            }
+          } catch (err) {
+            console.warn('Cold launch OAuth deep link error:', err);
+          }
+        }
+
+        // Web origin redirect check (when Supabase redirects back to window origin)
+        if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location) {
+          const href = window.location.href;
+          if (href.includes('access_token') || href.includes('code=')) {
+            try {
+              const profile = await handleAuthRedirectUrl(href);
+              if (profile) {
+                setUser(profile);
+                if (window.history && window.history.replaceState) {
+                  window.history.replaceState({}, document.title, window.location.pathname);
+                }
+              }
+            } catch (err) {
+              console.warn('Web URL token extraction error:', err);
+            }
+          }
         }
       } catch (e) {
         console.warn('App bootstrap warning:', e);
@@ -43,6 +130,32 @@ export default function App() {
     };
 
     bootstrap();
+
+    // 4. Warm / Foreground Launch: Listen for deep links delivered while the app is active
+    const linkSubscription = Linking.addEventListener('url', async (event) => {
+      if (
+        event.url &&
+        (event.url.includes('auth-callback') ||
+          event.url.includes('access_token') ||
+          event.url.includes('code='))
+      ) {
+        try {
+          const profile = await handleAuthRedirectUrl(event.url);
+          if (profile) {
+            setUser(profile);
+          }
+        } catch (err) {
+          console.warn('Warm launch OAuth deep link error:', err);
+        }
+      }
+    });
+
+    return () => {
+      linkSubscription.remove();
+      if (authUnsubscribe) {
+        authUnsubscribe();
+      }
+    };
   }, []);
 
   const handleLoginSuccess = async (loggedInUser: UserProfile) => {
@@ -53,6 +166,7 @@ export default function App() {
   const handleLogout = async () => {
     setUser(null);
     await saveStoredUser(null);
+    await saveStoredGoogleToken(null);
   };
 
   return (
@@ -77,9 +191,15 @@ export default function App() {
           <SettingsModal
             visible={settingsModalVisible}
             onClose={() => setSettingsModalVisible(false)}
-            onSaved={(newSettings: AppSettings) => {
+            onSaved={(_newSettings: AppSettings) => {
               setSettingsVersion((v) => v + 1);
             }}
+          />
+
+          <AppUpdateModal
+            visible={updateModalVisible}
+            updateInfo={updateInfo}
+            onClose={() => setUpdateModalVisible(false)}
           />
         </SafeAreaView>
       )}

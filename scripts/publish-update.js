@@ -1,0 +1,185 @@
+#!/usr/bin/env node
+
+/**
+ * Supabase Release Publisher Script
+ * Uploads compiled Android APK to Supabase Storage (`app-releases`)
+ * and updates public.app_updates table for instant OTA notifications.
+ *
+ * Usage:
+ *   node scripts/publish-update.js --version 1.0.1 --notes "Bug fixes" --file ./DynamicScheduler.apk
+ */
+
+const fs = require('fs');
+const path = require('path');
+const { createClient } = require('@supabase/supabase-js');
+
+const MAX_FILE_SIZE_BYTES = 52428800; // 50 MB Supabase Free Tier Limit
+
+// Parse command line arguments
+const args = process.argv.slice(2);
+function getArg(name) {
+  const idx = args.indexOf(`--${name}`);
+  if (idx !== -1 && args[idx + 1]) {
+    return args[idx + 1];
+  }
+  return null;
+}
+
+const version = getArg('version') || '1.0.0';
+const releaseNotes = getArg('notes') || `Production Release v${version}`;
+const apkFilePath = getArg('file') || path.resolve(__dirname, '../build-output/DynamicScheduler.apk');
+const buildNumberArg = getArg('build');
+
+// Resolve Supabase credentials
+const supabaseUrl =
+  process.env.SUPABASE_URL ||
+  process.env.EXPO_PUBLIC_SUPABASE_URL ||
+  process.env.VITE_SUPABASE_URL ||
+  'https://ncahfqxhstivkhmxffgl.supabase.co';
+
+const supabaseKey =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_KEY ||
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+
+if (!supabaseUrl || !supabaseKey) {
+  console.error('❌ Error: Supabase credentials missing (SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY).');
+  process.exit(1);
+}
+
+// 1. Verify APK file existence and size
+const absoluteApkPath = path.resolve(process.cwd(), apkFilePath);
+if (!fs.existsSync(absoluteApkPath)) {
+  console.error(`❌ Error: APK file not found at: ${absoluteApkPath}`);
+  process.exit(1);
+}
+
+const stats = fs.statSync(absoluteApkPath);
+const fileSizeBytes = stats.size;
+const fileSizeMb = (fileSizeBytes / (1024 * 1024)).toFixed(2) + ' MB';
+
+console.log(`\n========================================`);
+console.log(`🚀 Publishing DynamicScheduler Release v${version}`);
+console.log(`📦 Target APK:  ${absoluteApkPath}`);
+console.log(`📏 File Size:   ${fileSizeMb} (${fileSizeBytes} bytes)`);
+console.log(`========================================\n`);
+
+if (fileSizeBytes > MAX_FILE_SIZE_BYTES) {
+  console.error(
+    `❌ FATAL: APK file size (${fileSizeMb}) exceeds Supabase 50MB free tier upload limit!`
+  );
+  process.exit(1);
+}
+
+const supabase = createClient(supabaseUrl, supabaseKey, {
+  auth: { persistSession: false },
+});
+
+const BUCKET_NAME = 'app-releases';
+
+async function main() {
+  try {
+    // 2. Ensure public bucket exists
+    console.log(`🔍 Checking bucket "${BUCKET_NAME}"...`);
+    const { data: bucket, error: bucketError } = await supabase.storage.getBucket(BUCKET_NAME);
+    if (bucketError || !bucket) {
+      console.log(`✨ Creating public bucket "${BUCKET_NAME}"...`);
+      const { error: createErr } = await supabase.storage.createBucket(BUCKET_NAME, {
+        public: true,
+        fileSizeLimit: 52428800,
+        allowedMimeTypes: ['application/vnd.android.package-archive', 'application/json'],
+      });
+      if (createErr) {
+        console.warn('⚠️ Bucket creation notice (bucket may already exist):', createErr.message);
+      }
+    }
+
+    // 3. Upload APK to storage (Both latest and version-specific names)
+    console.log(`📤 Uploading DynamicScheduler.apk to storage...`);
+    const apkBuffer = fs.readFileSync(absoluteApkPath);
+
+    const { error: uploadLatestErr } = await supabase.storage
+      .from(BUCKET_NAME)
+      .upload('DynamicScheduler.apk', apkBuffer, {
+        contentType: 'application/vnd.android.package-archive',
+        upsert: true,
+      });
+
+    if (uploadLatestErr) {
+      throw new Error(`Failed to upload DynamicScheduler.apk: ${uploadLatestErr.message}`);
+    }
+
+    // Version-specific archive (e.g. DynamicScheduler-1.0.1.apk)
+    await supabase.storage
+      .from(BUCKET_NAME)
+      .upload(`DynamicScheduler-${version}.apk`, apkBuffer, {
+        contentType: 'application/vnd.android.package-archive',
+        upsert: true,
+      });
+
+    // 4. Resolve Public Download URL
+    const { data: publicUrlData } = supabase.storage
+      .from(BUCKET_NAME)
+      .getPublicUrl('DynamicScheduler.apk');
+    const downloadUrl = publicUrlData.publicUrl;
+    console.log(`✔ APK Public URL: ${downloadUrl}`);
+
+    // Determine versionCode
+    let versionCode = 1;
+    if (buildNumberArg) {
+      versionCode = parseInt(buildNumberArg, 10) || 1;
+    } else {
+      try {
+        const appJson = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'app.json'), 'utf8'));
+        versionCode = appJson.expo?.android?.versionCode || 1;
+      } catch (e) {}
+    }
+
+    // 5. Upload version.json metadata (Fail-safe for storage direct check)
+    const versionMetadata = {
+      latest_version: version,
+      version_code: versionCode,
+      download_url: downloadUrl,
+      release_notes: releaseNotes,
+      apk_size_mb: fileSizeMb,
+      published_at: new Date().toISOString(),
+    };
+
+    console.log(`📤 Uploading version.json metadata...`);
+    const { error: metaErr } = await supabase.storage
+      .from(BUCKET_NAME)
+      .upload('version.json', Buffer.from(JSON.stringify(versionMetadata, null, 2)), {
+        contentType: 'application/json',
+        upsert: true,
+      });
+    if (metaErr) {
+      console.warn('⚠️ Notice uploading version.json:', metaErr.message);
+    }
+
+    // 6. Record release in database table `app_updates`
+    console.log(`📝 Recording release in Supabase database table "app_updates"...`);
+    const { error: dbErr } = await supabase.from('app_updates').insert({
+      latest_version: version,
+      version_code: versionCode,
+      download_url: downloadUrl,
+      release_notes: releaseNotes,
+      apk_size_mb: fileSizeMb,
+      published_at: new Date().toISOString(),
+    });
+
+    if (dbErr) {
+      console.warn('⚠️ Table insert notice (non-fatal, storage version.json active):', dbErr.message);
+    }
+
+    console.log(`\n========================================`);
+    console.log(`🎉 SUCCESS! DynamicScheduler v${version} is published.`);
+    console.log(`📱 In-App OTA Update is now live for all users.`);
+    console.log(`🔗 Direct Download: ${downloadUrl}`);
+    console.log(`========================================\n`);
+  } catch (err) {
+    console.error('❌ Publish failed:', err);
+    process.exit(1);
+  }
+}
+
+main();

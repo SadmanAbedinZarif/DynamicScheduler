@@ -1,0 +1,161 @@
+name: Build & Publish Android Release APK (OTA)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    name: Build APK (< 50MB) & Publish OTA Update
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 🟢 Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: ☕ Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: 📦 Install dependencies
+        run: npm install
+
+      - name: 🔍 Run TypeScript Typecheck
+        run: npm run typecheck
+
+      - name: ⚙️ Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 🏷️ Extract Version from package.json
+        id: get_version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+          echo "Version is v$VERSION"
+
+      - name: 🔨 Generate Android Native Prebuild
+        run: npx expo prebuild --platform android --clean --no-install
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.EXPO_PUBLIC_SUPABASE_URL || 'https://ncahfqxhstivkhmxffgl.supabase.co' }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+          EXPO_PUBLIC_GEMINI_API_KEY: ${{ secrets.EXPO_PUBLIC_GEMINI_API_KEY || 'AQ.Ab8RN6KEniCZuKYed0yBLtWNzT_PsBzJ6GRDfFn8S5wW17uYrQ' }}
+          EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || 'AIzaSyCzB09dUaFuT8eiIJ5zEGIPaQWFMDYZ-fE' }}
+
+      - name: ⚡ Enforce Size Optimizations & Native Modules
+        run: |
+          # 1. Enforce ABI architecture filter & ProGuard in gradle.properties
+          sed -i 's/reactNativeArchitectures=.*/reactNativeArchitectures=arm64-v8a,armeabi-v7a/g' android/gradle.properties
+          grep -q "android.enableShrinkResourcesInReleaseBuilds=true" android/gradle.properties || echo "android.enableShrinkResourcesInReleaseBuilds=true" >> android/gradle.properties
+          grep -q "android.enableProguardInReleaseBuilds=true" android/gradle.properties || echo "android.enableProguardInReleaseBuilds=true" >> android/gradle.properties
+          grep -q "android.enableMinifyInReleaseBuilds=true" android/gradle.properties || echo "android.enableMinifyInReleaseBuilds=true" >> android/gradle.properties
+
+          # 2. Copy tracked native AppInstaller files and FileProvider XML
+          mkdir -p android/app/src/main/res/xml
+          cp scripts/native/file_paths.xml android/app/src/main/res/xml/file_paths.xml
+
+          mkdir -p android/app/src/main/java/com/dynamicscheduler/app
+          cp scripts/native/AppInstallerModule.kt android/app/src/main/java/com/dynamicscheduler/app/
+          cp scripts/native/AppInstallerPackage.kt android/app/src/main/java/com/dynamicscheduler/app/
+
+          # 3. Ensure FileProvider and Install permission are in AndroidManifest.xml
+          if ! grep -q "REQUEST_INSTALL_PACKAGES" android/app/src/main/AndroidManifest.xml; then
+            sed -i '/<\/manifest>/i \  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />' android/app/src/main/AndroidManifest.xml
+          fi
+          if ! grep -q "androidx.core.content.FileProvider" android/app/src/main/AndroidManifest.xml; then
+            sed -i '/<\/application>/i \    <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" /></provider>' android/app/src/main/AndroidManifest.xml
+          fi
+
+          # 4. Register AppInstallerPackage in MainApplication.kt
+          if ! grep -q "AppInstallerPackage" android/app/src/main/java/com/dynamicscheduler/app/MainApplication.kt; then
+            sed -i 's/PackageList(this).packages.apply {/PackageList(this).packages.apply { add(AppInstallerPackage())/g' android/app/src/main/java/com/dynamicscheduler/app/MainApplication.kt
+          fi
+
+      - name: 🔑 Make gradlew executable
+        run: chmod +x android/gradlew
+
+      - name: 🚀 Build Optimized Android Release APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=512m"
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.EXPO_PUBLIC_SUPABASE_URL || 'https://ncahfqxhstivkhmxffgl.supabase.co' }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+          EXPO_PUBLIC_GEMINI_API_KEY: ${{ secrets.EXPO_PUBLIC_GEMINI_API_KEY || 'AQ.Ab8RN6KEniCZuKYed0yBLtWNzT_PsBzJ6GRDfFn8S5wW17uYrQ' }}
+          EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || 'AIzaSyCzB09dUaFuT8eiIJ5zEGIPaQWFMDYZ-fE' }}
+
+      - name: 📏 Verify & Enforce APK Size (< 50 MB)
+        run: |
+          mkdir -p build-output
+          APK_FOUND=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -z "$APK_FOUND" ]; then
+            echo "❌ No release APK was generated!" && exit 1
+          fi
+          cp "$APK_FOUND" build-output/DynamicScheduler.apk
+          ls -lh build-output/DynamicScheduler.apk
+
+          APK_SIZE_BYTES=$(wc -c < build-output/DynamicScheduler.apk | tr -d ' ')
+          APK_SIZE_MB=$(( APK_SIZE_BYTES / 1048576 ))
+          echo "APK Size: $APK_SIZE_BYTES bytes (~$APK_SIZE_MB MB)"
+
+          if [ "$APK_SIZE_BYTES" -gt 52428800 ]; then
+            echo "❌ FATAL: APK exceeds Supabase 50MB free tier upload limit ($APK_SIZE_BYTES > 52428800)!"
+            exit 1
+          fi
+          echo "✔ APK size is well under 50MB limit!"
+
+      - name: 📤 Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DynamicScheduler-APK
+          path: build-output/DynamicScheduler.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: 🌐 Create GitHub Release
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: DynamicScheduler v${{ env.VERSION }} Release
+          body: |
+            ## DynamicScheduler Production Release v${{ env.VERSION }}
+            - Automated build via GitHub Actions CI/CD
+            - Direct OTA Update published to Supabase Storage & Database
+          draft: false
+          prerelease: false
+          files: build-output/DynamicScheduler.apk
+
+      - name: 🚀 Publish OTA Update to Supabase (Storage & Database)
+        run: |
+          node scripts/publish-update.js \
+            --version "${{ env.VERSION }}" \
+            --notes "Production Release v${{ env.VERSION }} with instant in-app OTA update" \
+            --file "./build-output/DynamicScheduler.apk"
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || secrets.EXPO_PUBLIC_SUPABASE_URL || secrets.VITE_SUPABASE_URL || 'https://ncahfqxhstivkhmxffgl.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY || secrets.SUPABASE_KEY || secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+
+      - name: 📋 CI/CD Summary
+        run: |
+          echo "### 🚀 Production Release v${{ env.VERSION }} Successfully Built & Published!" >> $GITHUB_STEP_SUMMARY
+          echo "- **Supabase Bucket:** \`app-releases\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Direct Download URL:** \`https://ncahfqxhstivkhmxffgl.supabase.co/storage/v1/object/public/app-releases/DynamicScheduler.apk\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **OTA Notification:** Pushed to \`public.app_updates\` table for instant in-app prompt." >> $GITHUB_STEP_SUMMARY

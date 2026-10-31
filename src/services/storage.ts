@@ -10,6 +10,8 @@ export const getStoredSettings = async (): Promise<AppSettings> => {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      supabaseUrl: (!parsed.supabaseUrl || parsed.supabaseUrl === 'https://xyzcompany.supabase.co') ? DEFAULT_SETTINGS.supabaseUrl : parsed.supabaseUrl,
+      supabaseAnonKey: (!parsed.supabaseAnonKey || parsed.supabaseAnonKey === 'public-anon-key') ? DEFAULT_SETTINGS.supabaseAnonKey : parsed.supabaseAnonKey,
       geminiApiKey: parsed.geminiApiKey || DEFAULT_SETTINGS.geminiApiKey,
       googleMapsApiKey: parsed.googleMapsApiKey || DEFAULT_SETTINGS.googleMapsApiKey,
       googleClientId: parsed.googleClientId !== undefined ? parsed.googleClientId : DEFAULT_SETTINGS.googleClientId,

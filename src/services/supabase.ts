@@ -1,15 +1,18 @@
 import 'react-native-url-polyfill/auto';
+import { Platform, Linking } from 'react-native';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as WebBrowser from 'expo-web-browser';
-import * as AuthSession from 'expo-auth-session';
 import { UserProfile, ScheduledDeparturePlan } from '../types';
 import { getStoredSettings, saveStoredUser, saveStoredGoogleToken } from './storage';
 
-WebBrowser.maybeCompleteAuthSession();
-
 let supabaseInstance: SupabaseClient | null = null;
 
+/**
+ * 1. Supabase Client Configuration
+ * - Session persistence via AsyncStorage
+ * - detectSessionInUrl enabled only for Web
+ * - autoRefreshToken and persistSession enabled
+ */
 export const getSupabaseClient = async (): Promise<SupabaseClient> => {
   const settings = await getStoredSettings();
   if (supabaseInstance) return supabaseInstance;
@@ -19,86 +22,201 @@ export const getSupabaseClient = async (): Promise<SupabaseClient> => {
       storage: AsyncStorage,
       autoRefreshToken: true,
       persistSession: true,
-      detectSessionInUrl: false,
+      detectSessionInUrl: Platform.OS === 'web',
     },
   });
   return supabaseInstance;
 };
 
 /**
- * Initiates Supabase Google OAuth flow with Google Calendar & Profile scopes
+ * Resets the cached Supabase instance (useful when user updates Supabase settings)
  */
-export const signInWithGoogle = async (): Promise<{ user: UserProfile | null; error?: string }> => {
-  try {
-    const settings = await getStoredSettings();
-    const redirectUrl = AuthSession.makeRedirectUri({
-      scheme: 'dynamicscheduler',
-      path: 'auth/callback',
+export const resetSupabaseClient = (): void => {
+  supabaseInstance = null;
+};
+
+/**
+ * Creates a standardized UserProfile object from a Supabase Session
+ */
+export const createUserProfileFromSession = (session: {
+  user: any;
+  provider_token?: string | null;
+}): UserProfile => {
+  const u = session.user;
+  return {
+    id: u.id,
+    email: u.email || 'user@gmail.com',
+    name:
+      u.user_metadata?.full_name ||
+      u.user_metadata?.name ||
+      u.email?.split('@')[0] ||
+      'Google User',
+    avatarUrl: u.user_metadata?.avatar_url || u.user_metadata?.picture,
+    googleAccessToken: session.provider_token || undefined,
+  };
+};
+
+/**
+ * Parses query parameters and hash fragments from deep link or redirect URLs.
+ * Handles both #access_token=... and ?code=...
+ */
+export const extractParamsFromUrl = (url: string): Record<string, string> => {
+  const params: Record<string, string> = {};
+
+  // Extract from query string (?...)
+  const queryIndex = url.indexOf('?');
+  if (queryIndex !== -1) {
+    const afterQuery = url.substring(queryIndex + 1);
+    const queryPart = afterQuery.split('#')[0];
+    const querySearch = new URLSearchParams(queryPart);
+    querySearch.forEach((value, key) => {
+      params[key] = value;
     });
+  }
+
+  // Extract from hash fragment (#...)
+  const hashIndex = url.indexOf('#');
+  if (hashIndex !== -1) {
+    const hashPart = url.substring(hashIndex + 1);
+    const hashSearch = new URLSearchParams(hashPart);
+    hashSearch.forEach((value, key) => {
+      params[key] = value;
+    });
+  }
+
+  return params;
+};
+
+/**
+ * 3. Universal Callback & Token Extraction (PKCE + Implicit Flow)
+ * Parses deep links or web redirect URLs, handles both PKCE code exchange
+ * and direct access_token/refresh_token session injection.
+ */
+export const handleAuthRedirectUrl = async (url: string): Promise<UserProfile | null> => {
+  try {
+    const params = extractParamsFromUrl(url);
+
+    if (params.error || params.error_description) {
+      const err = params.error_description || params.error || 'Authentication error';
+      console.warn('OAuth redirect returned error:', err);
+      throw new Error(err);
+    }
 
     const supabase = await getSupabaseClient();
 
-    // Request Google Calendar Readonly and profile scopes
-    const { data, error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: redirectUrl,
-        scopes: 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile',
-        queryParams: {
-          access_type: 'offline',
-          prompt: 'consent',
-        },
-      },
-    });
+    // 1. Implicit Flow: access_token & refresh_token in hash fragment
+    const accessToken = params.access_token;
+    const refreshToken = params.refresh_token;
+    const providerToken = params.provider_token;
 
-    if (error) {
-      console.warn('Supabase signInWithOAuth error:', error.message);
-      return { user: null, error: error.message };
-    }
+    if (accessToken && refreshToken) {
+      const { data, error } = await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
 
-    if (data?.url) {
-      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
+      if (error) throw error;
 
-      if (result.type === 'success' && result.url) {
-        // Extract tokens from URL hash or query params
-        const params = new URL(result.url);
-        const fragment = params.hash ? new URLSearchParams(params.hash.replace(/^#/, '')) : params.searchParams;
+      if (data?.session?.user) {
+        const profile = createUserProfileFromSession({
+          user: data.session.user,
+          provider_token: providerToken || data.session.provider_token,
+        });
 
-        const accessToken = fragment.get('access_token');
-        const refreshToken = fragment.get('refresh_token');
-        const providerToken = fragment.get('provider_token'); // Google's OAuth access token
-
-        if (accessToken && refreshToken) {
-          const { data: sessionData, error: sessionErr } = await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          });
-
-          if (sessionErr) throw sessionErr;
-
-          const currentUser = sessionData.user;
-          if (currentUser) {
-            const profile: UserProfile = {
-              id: currentUser.id,
-              email: currentUser.email || 'user@gmail.com',
-              name: currentUser.user_metadata?.full_name || currentUser.email?.split('@')[0] || 'Schedule User',
-              avatarUrl: currentUser.user_metadata?.avatar_url,
-              googleAccessToken: providerToken || undefined,
-            };
-
-            await saveStoredUser(profile);
-            if (providerToken) {
-              await saveStoredGoogleToken(providerToken);
-            }
-            return { user: profile };
-          }
+        await saveStoredUser(profile);
+        if (providerToken || data.session.provider_token) {
+          await saveStoredGoogleToken(providerToken || data.session.provider_token || '');
         }
+        return profile;
       }
     }
 
-    return { user: null, error: 'Authentication canceled or incomplete' };
+    // 2. PKCE Flow: authorization code in query parameters
+    const code = params.code;
+    if (code) {
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+      if (error) throw error;
+
+      if (data?.session?.user) {
+        const profile = createUserProfileFromSession({
+          user: data.session.user,
+          provider_token: data.session.provider_token,
+        });
+
+        await saveStoredUser(profile);
+        if (data.session.provider_token) {
+          await saveStoredGoogleToken(data.session.provider_token);
+        }
+        return profile;
+      }
+    }
+
+    return null;
   } catch (err: any) {
-    console.error('Google Auth exception:', err);
+    console.error('handleAuthRedirectUrl error:', err);
+    throw err;
+  }
+};
+
+/**
+ * 2. Dual-Platform Google OAuth Initiation
+ * - Web: redirects within the browser via window.location.origin
+ * - Mobile: generates dynamicscheduler://auth-callback and opens system browser
+ */
+export const signInWithGoogle = async (): Promise<{ user: UserProfile | null; error?: string }> => {
+  try {
+    const supabase = await getSupabaseClient();
+    const scopes =
+      'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile';
+
+    if (Platform.OS === 'web') {
+      const origin =
+        typeof window !== 'undefined' && window.location?.origin
+          ? window.location.origin
+          : 'http://localhost:8081';
+
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: origin,
+          scopes,
+          queryParams: {
+            access_type: 'offline',
+            prompt: 'consent',
+          },
+        },
+      });
+
+      if (error) throw error;
+      return { user: null };
+    } else {
+      const redirectUrl = 'dynamicscheduler://auth-callback';
+
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: redirectUrl,
+          skipBrowserRedirect: true,
+          scopes,
+          queryParams: {
+            access_type: 'offline',
+            prompt: 'consent',
+          },
+        },
+      });
+
+      if (error) throw error;
+
+      if (data?.url) {
+        await Linking.openURL(data.url);
+      } else {
+        throw new Error('Supabase did not return an authorization URL.');
+      }
+
+      return { user: null };
+    }
+  } catch (err: any) {
+    console.error('signInWithGoogle error:', err);
     return { user: null, error: err?.message || 'Failed to authenticate with Google' };
   }
 };

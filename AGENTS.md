@@ -101,3 +101,36 @@ The core application logic is centered in [`src/services/orchestrator.ts`](./src
   - `theme.colors.info` (`#0284C7`, Rain / weather conditions)
 - All interactive touch targets must have an active opacity or touchable feedback.
 - Use safe area insets via `react-native-safe-area-context`.
+
+
+---
+
+## 🚀 Automated Production Release Workflow ("Push to Production")
+
+Whenever the user states **"push to production"**, **"release update"**, or **"deploy to production"**, the assistant MUST automatically execute the following 4-step pipeline:
+
+1. **Verify Code & Types**:
+   ```bash
+   npm run typecheck && npm run build:web
+   ```
+   *(Both must succeed with 0 errors).*
+
+2. **Synchronize & Bump Version**:
+   ```bash
+   npm run version:bump
+   ```
+   *(Increments patch version e.g. 1.0.0 -> 1.0.1 and build number simultaneously across `package.json`, `app.json`, `src/services/AppUpdateService.ts`, and `android/app/build.gradle`).*
+
+3. **Stage, Commit & Push to Main with Release Tag**:
+   ```bash
+   NEW_VER=$(node -p "require('./package.json').version")
+   git add .
+   git commit -m "release: v${NEW_VER} - production update"
+   git tag "v${NEW_VER}"
+   git push origin main --tags
+   ```
+
+4. **Confirm to User & Provide Links**:
+   - Inform the user of the new version `v<NEW_VER>`.
+   - Provide the GitHub Actions workflow link: `https://github.com/SadmanAbedinZarif/DynamicScheduler/actions`.
+   - Explain that GitHub Actions is compiling the optimized release APK (< 50MB) and publishing it to Supabase Storage (`app-releases`) and the `app_updates` table.

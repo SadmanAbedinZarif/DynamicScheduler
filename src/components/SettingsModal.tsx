@@ -9,11 +9,20 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppSettings } from '../types';
 import { getStoredSettings, saveStoredSettings } from '../services/storage';
+import { resetSupabaseClient } from '../services/supabase';
+import {
+  CURRENT_APP_VERSION,
+  CURRENT_BUILD_NUMBER,
+  checkForAppUpdates,
+  AppUpdateInfo,
+} from '../services/AppUpdateService';
+import { AppUpdateModal } from './AppUpdateModal';
 import { theme } from '../config/theme';
 
 interface SettingsModalProps {
@@ -32,6 +41,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
   const [googleClientId, setGoogleClientId] = useState('');
   const [bufferMinutes, setBufferMinutes] = useState('15');
   const [saving, setSaving] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [updateStatusText, setUpdateStatusText] = useState<string | null>(null);
+
+  const handleCheckUpdate = async () => {
+    setCheckingUpdate(true);
+    setUpdateStatusText(null);
+    try {
+      const info = await checkForAppUpdates();
+      if (info.hasUpdate) {
+        setUpdateInfo(info);
+        setShowUpdateModal(true);
+      } else {
+        setUpdateStatusText(`You're on the latest version (v${CURRENT_APP_VERSION})`);
+      }
+    } catch (e: any) {
+      setUpdateStatusText('Could not check updates.');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   useEffect(() => {
     if (visible) {
@@ -59,6 +90,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
         googleClientId,
         advanceNoticeBufferMinutes: parseInt(bufferMinutes, 10) || 15,
       });
+      resetSupabaseClient();
       onSaved(updated);
       onClose();
     } catch (e) {
@@ -116,20 +148,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
             </View>
 
             <View style={styles.inputGroup}>
-              <Text style={styles.label}>Google OAuth Client ID</Text>
-              <TextInput
-                style={styles.input}
-                value={googleClientId}
-                onChangeText={setGoogleClientId}
-                placeholder="e.g. 123456789-abc.apps.googleusercontent.com"
-                placeholderTextColor={theme.colors.textMuted}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <Text style={styles.hint}>From Google Cloud Console. Needed for Google Sign-In & Calendar sync.</Text>
-            </View>
-
-            <View style={styles.inputGroup}>
               <Text style={styles.label}>Supabase Project URL</Text>
               <TextInput
                 style={styles.input}
@@ -178,8 +196,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
               />
             </View>
 
+            {/* In-App OTA Update Section */}
+            <View style={styles.updateCard}>
+              <View style={styles.updateCardHeader}>
+                <View>
+                  <Text style={styles.updateCardTitle}>DynamicScheduler App</Text>
+                  <Text style={styles.updateCardVersion}>v{CURRENT_APP_VERSION} (Build {CURRENT_BUILD_NUMBER})</Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.checkUpdateBtn}
+                  onPress={handleCheckUpdate}
+                  disabled={checkingUpdate}
+                  activeOpacity={0.8}
+                >
+                  {checkingUpdate ? (
+                    <ActivityIndicator size="small" color={theme.colors.primary} />
+                  ) : (
+                    <>
+                      <Ionicons name="refresh-outline" size={14} color={theme.colors.primary} />
+                      <Text style={styles.checkUpdateBtnText}>Check Updates</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              </View>
+              {updateStatusText && (
+                <Text style={styles.updateStatusText}>{updateStatusText}</Text>
+              )}
+            </View>
+
             <View style={{ height: 16 }} />
           </ScrollView>
+
+          <AppUpdateModal
+            visible={showUpdateModal}
+            updateInfo={updateInfo}
+            onClose={() => setShowUpdateModal(false)}
+          />
 
           <View style={styles.footer}>
             <TouchableOpacity style={styles.cancelBtn} onPress={onClose} activeOpacity={0.7}>
@@ -331,6 +383,51 @@ const styles = StyleSheet.create({
     color: theme.colors.infoText,
     fontSize: 10.5,
     lineHeight: 15,
+  },
+  updateCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    padding: 12,
+    marginTop: 6,
+    marginBottom: 4,
+  },
+  updateCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  updateCardTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: theme.colors.textPrimary,
+  },
+  updateCardVersion: {
+    fontSize: 11,
+    color: theme.colors.textSecondary,
+    marginTop: 1,
+  },
+  checkUpdateBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: theme.colors.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: theme.colors.primaryBorder,
+  },
+  checkUpdateBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: theme.colors.primary,
+  },
+  updateStatusText: {
+    fontSize: 11,
+    color: theme.colors.textSecondary,
+    marginTop: 8,
   },
   footer: {
     flexDirection: 'row',

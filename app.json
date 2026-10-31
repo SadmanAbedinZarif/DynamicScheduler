@@ -2,7 +2,7 @@
   "expo": {
     "name": "DynamicScheduler",
     "slug": "dynamicscheduler",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "dynamicscheduler",
@@ -13,6 +13,26 @@
     },
     "android": {
       "package": "com.dynamicscheduler.app",
+      "launchMode": "singleTask",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "dynamicscheduler"
+            },
+            {
+              "scheme": "dynamicscheduler",
+              "host": "auth-callback"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#1E1E2E",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -27,7 +47,8 @@
         "SCHEDULE_EXACT_ALARM",
         "RECEIVE_BOOT_COMPLETED",
         "VIBRATE"
-      ]
+      ],
+      "versionCode": 2
     },
     "plugins": [
       [

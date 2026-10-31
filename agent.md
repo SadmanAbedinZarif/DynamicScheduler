@@ -260,3 +260,22 @@ All styling references design tokens in [`src/config/theme.ts`](./src/config/the
 ### 4. Updating GitHub Actions CI/CD
 - Inspect [`.github/workflows/build-android.yml`](./.github/workflows/build-android.yml).
 - The workflow compiles a clean Android debug APK with Node 20, Java 17, and Gradle `assembleDebug`.
+
+
+---
+
+## 🚀 Automated Production Release Workflow ("Push to Production")
+
+Whenever the user states **"push to production"**, **"release update"**, or **"deploy to production"**, the assistant MUST automatically execute the following 4-step pipeline:
+
+1. **Verify Code & Types**: `npm run typecheck && npm run build:web`
+2. **Synchronize & Bump Version**: `npm run version:bump`
+3. **Stage, Commit & Push to Main with Release Tag**:
+   ```bash
+   NEW_VER=$(node -p "require('./package.json').version")
+   git add .
+   git commit -m "release: v${NEW_VER} - production update"
+   git tag "v${NEW_VER}"
+   git push origin main --tags
+   ```
+4. **Confirm to User & Provide Links**: Provide GitHub Actions tracking URL and release notes.
