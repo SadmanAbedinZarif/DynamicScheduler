@@ -33,27 +33,12 @@ interface SettingsModalProps {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, onSaved }) => {
   const insets = useSafeAreaInsets();
-  const [supabaseUrl, setSupabaseUrl] = useState('');
-  const [supabaseAnonKey, setSupabaseAnonKey] = useState('');
-  const [geminiApiKey, setGeminiApiKey] = useState('');
-  const [googleMapsApiKey, setGoogleMapsApiKey] = useState('');
-  const [openWeatherApiKey, setOpenWeatherApiKey] = useState('');
-  const [googleClientId, setGoogleClientId] = useState('');
   const [bufferMinutes, setBufferMinutes] = useState('15');
   const [saving, setSaving] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [updateStatusText, setUpdateStatusText] = useState<string | null>(null);
-
-  // Hidden / Masked Developer Controls
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const [showSupabaseUrl, setShowSupabaseUrl] = useState(false);
-  const [showSupabaseKey, setShowSupabaseKey] = useState(false);
-  const [showGeminiKey, setShowGeminiKey] = useState(false);
-  const [showGoogleMapsKey, setShowGoogleMapsKey] = useState(false);
-  const [showOpenWeatherKey, setShowOpenWeatherKey] = useState(false);
-  const [showGoogleClientId, setShowGoogleClientId] = useState(false);
 
   const handleCheckUpdate = async () => {
     setCheckingUpdate(true);
@@ -78,22 +63,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
   useEffect(() => {
     if (visible) {
       getStoredSettings().then((s) => {
-        setSupabaseUrl(s.supabaseUrl || '');
-        setSupabaseAnonKey(s.supabaseAnonKey || '');
-        setGeminiApiKey(s.geminiApiKey || '');
-        setGoogleMapsApiKey(s.googleMapsApiKey || '');
-        setOpenWeatherApiKey(s.openWeatherApiKey || '');
-        setGoogleClientId(s.googleClientId || '');
         setBufferMinutes(String(s.advanceNoticeBufferMinutes || 15));
       });
-      // Always reset advanced collapsed state on modal open
-      setShowAdvanced(false);
-      setShowSupabaseUrl(false);
-      setShowSupabaseKey(false);
-      setShowGeminiKey(false);
-      setShowGoogleMapsKey(false);
-      setShowOpenWeatherKey(false);
-      setShowGoogleClientId(false);
+      setUpdateStatusText(null);
     }
   }, [visible]);
 
@@ -101,15 +73,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
     setSaving(true);
     try {
       const updated = await saveStoredSettings({
-        supabaseUrl,
-        supabaseAnonKey,
-        geminiApiKey,
-        googleMapsApiKey,
-        openWeatherApiKey,
-        googleClientId,
         advanceNoticeBufferMinutes: parseInt(bufferMinutes, 10) || 15,
       });
-      resetSupabaseClient();
       onSaved(updated);
       onClose();
     } catch (e) {
@@ -242,201 +207,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
               )}
             </View>
 
-            {/* 4. Collapsible Advanced / Developer Key Overrides (Hidden by default) */}
-            <View style={styles.advancedSection}>
-              <TouchableOpacity
-                style={styles.advancedToggleBtn}
-                onPress={() => setShowAdvanced(!showAdvanced)}
-                activeOpacity={0.7}
-              >
-                <View style={styles.advancedToggleLeft}>
-                  <Ionicons name="key-outline" size={15} color={theme.colors.textSecondary} />
-                  <Text style={styles.advancedToggleText}>Custom API Keys (Developer)</Text>
-                </View>
-                <Ionicons
-                  name={showAdvanced ? 'chevron-up' : 'chevron-down'}
-                  size={16}
-                  color={theme.colors.textSecondary}
-                />
-              </TouchableOpacity>
-
-              {showAdvanced && (
-                <View style={styles.advancedContent}>
-                  <Text style={styles.advancedNote}>
-                    All keys are secured and hidden by default. Only enter values here if you are overriding default cloud infrastructure.
-                  </Text>
-
-                  {/* Supabase URL Field */}
-                  <View style={styles.inputGroup}>
-                    <Text style={styles.label}>Supabase Project URL</Text>
-                    <View style={styles.passwordRow}>
-                      <TextInput
-                        style={styles.passwordInput}
-                        value={supabaseUrl}
-                        onChangeText={setSupabaseUrl}
-                        placeholder="https://your-project.supabase.co"
-                        placeholderTextColor={theme.colors.textMuted}
-                        secureTextEntry={!showSupabaseUrl}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                      />
-                      <TouchableOpacity
-                        style={styles.eyeBtn}
-                        onPress={() => setShowSupabaseUrl(!showSupabaseUrl)}
-                        activeOpacity={0.7}
-                      >
-                        <Ionicons
-                          name={showSupabaseUrl ? 'eye-off-outline' : 'eye-outline'}
-                          size={16}
-                          color={theme.colors.textSecondary}
-                        />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-
-                  {/* Supabase Anon Key Field */}
-                  <View style={styles.inputGroup}>
-                    <Text style={styles.label}>Supabase Anon Key</Text>
-                    <View style={styles.passwordRow}>
-                      <TextInput
-                        style={styles.passwordInput}
-                        value={supabaseAnonKey}
-                        onChangeText={setSupabaseAnonKey}
-                        placeholder="eyJhbGciOi..."
-                        placeholderTextColor={theme.colors.textMuted}
-                        secureTextEntry={!showSupabaseKey}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                      />
-                      <TouchableOpacity
-                        style={styles.eyeBtn}
-                        onPress={() => setShowSupabaseKey(!showSupabaseKey)}
-                        activeOpacity={0.7}
-                      >
-                        <Ionicons
-                          name={showSupabaseKey ? 'eye-off-outline' : 'eye-outline'}
-                          size={16}
-                          color={theme.colors.textSecondary}
-                        />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-
-                  {/* Gemini API Key Field */}
-                  <View style={styles.inputGroup}>
-                    <Text style={styles.label}>Gemini API Key</Text>
-                    <View style={styles.passwordRow}>
-                      <TextInput
-                        style={styles.passwordInput}
-                        value={geminiApiKey}
-                        onChangeText={setGeminiApiKey}
-                        placeholder="AIzaSy..."
-                        placeholderTextColor={theme.colors.textMuted}
-                        secureTextEntry={!showGeminiKey}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                      />
-                      <TouchableOpacity
-                        style={styles.eyeBtn}
-                        onPress={() => setShowGeminiKey(!showGeminiKey)}
-                        activeOpacity={0.7}
-                      >
-                        <Ionicons
-                          name={showGeminiKey ? 'eye-off-outline' : 'eye-outline'}
-                          size={16}
-                          color={theme.colors.textSecondary}
-                        />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-
-                  {/* Google Maps API Key Field */}
-                  <View style={styles.inputGroup}>
-                    <Text style={styles.label}>Google Maps API Key</Text>
-                    <View style={styles.passwordRow}>
-                      <TextInput
-                        style={styles.passwordInput}
-                        value={googleMapsApiKey}
-                        onChangeText={setGoogleMapsApiKey}
-                        placeholder="AIzaSy..."
-                        placeholderTextColor={theme.colors.textMuted}
-                        secureTextEntry={!showGoogleMapsKey}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                      />
-                      <TouchableOpacity
-                        style={styles.eyeBtn}
-                        onPress={() => setShowGoogleMapsKey(!showGoogleMapsKey)}
-                        activeOpacity={0.7}
-                      >
-                        <Ionicons
-                          name={showGoogleMapsKey ? 'eye-off-outline' : 'eye-outline'}
-                          size={16}
-                          color={theme.colors.textSecondary}
-                        />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-
-                  {/* OpenWeather API Key Field */}
-                  <View style={styles.inputGroup}>
-                    <Text style={styles.label}>OpenWeather API Key (Optional)</Text>
-                    <View style={styles.passwordRow}>
-                      <TextInput
-                        style={styles.passwordInput}
-                        value={openWeatherApiKey}
-                        onChangeText={setOpenWeatherApiKey}
-                        placeholder="Leave blank for built-in Open-Meteo"
-                        placeholderTextColor={theme.colors.textMuted}
-                        secureTextEntry={!showOpenWeatherKey}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                      />
-                      <TouchableOpacity
-                        style={styles.eyeBtn}
-                        onPress={() => setShowOpenWeatherKey(!showOpenWeatherKey)}
-                        activeOpacity={0.7}
-                      >
-                        <Ionicons
-                          name={showOpenWeatherKey ? 'eye-off-outline' : 'eye-outline'}
-                          size={16}
-                          color={theme.colors.textSecondary}
-                        />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-
-                  {/* Google Client ID Field */}
-                  <View style={styles.inputGroup}>
-                    <Text style={styles.label}>Google OAuth Client ID</Text>
-                    <View style={styles.passwordRow}>
-                      <TextInput
-                        style={styles.passwordInput}
-                        value={googleClientId}
-                        onChangeText={setGoogleClientId}
-                        placeholder="e.g. 123456789-abc.apps.googleusercontent.com"
-                        placeholderTextColor={theme.colors.textMuted}
-                        secureTextEntry={!showGoogleClientId}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                      />
-                      <TouchableOpacity
-                        style={styles.eyeBtn}
-                        onPress={() => setShowGoogleClientId(!showGoogleClientId)}
-                        activeOpacity={0.7}
-                      >
-                        <Ionicons
-                          name={showGoogleClientId ? 'eye-off-outline' : 'eye-outline'}
-                          size={16}
-                          color={theme.colors.textSecondary}
-                        />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                </View>
-              )}
-            </View>
-
             <View style={{ height: 16 }} />
           </ScrollView>
 
@@ -537,27 +307,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     borderWidth: 1,
     borderColor: theme.colors.border,
-  },
-  passwordRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: theme.colors.surfaceSubtle,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-  },
-  passwordInput: {
-    flex: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    color: theme.colors.textPrimary,
-    fontSize: 13,
-  },
-  eyeBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   hint: {
     color: theme.colors.textMuted,
@@ -720,45 +469,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: theme.colors.textSecondary,
     marginTop: 8,
-  },
-  advancedSection: {
-    marginTop: 4,
-    marginBottom: 6,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: 8,
-    backgroundColor: '#FAFAFA',
-    overflow: 'hidden',
-  },
-  advancedToggleBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  advancedToggleLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  advancedToggleText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: theme.colors.textSecondary,
-  },
-  advancedContent: {
-    paddingHorizontal: 12,
-    paddingBottom: 10,
-    borderTopWidth: 1,
-    borderTopColor: theme.colors.border,
-    paddingTop: 10,
-  },
-  advancedNote: {
-    fontSize: 10.5,
-    color: theme.colors.textMuted,
-    lineHeight: 14,
-    marginBottom: 10,
   },
   footer: {
     flexDirection: 'row',

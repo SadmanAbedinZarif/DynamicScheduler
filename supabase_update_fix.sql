@@ -64,14 +64,14 @@ CREATE POLICY "Publishers Update App Releases"
   TO public
   USING (bucket_id = 'app-releases');
 
--- 7. Register Production Releases (v1.0.6 & v1.0.7)
--- This immediately enables existing v1.0.5 installs to detect and prompt for the update!
+-- 7. Register Production Releases (v1.0.8)
+-- This immediately enables existing installs to detect and prompt for the update!
 INSERT INTO public.app_updates (latest_version, version_code, download_url, release_notes, apk_size_mb, published_at)
 VALUES (
-  '1.0.7',
-  8,
+  '1.0.8',
+  9,
   'https://ncahfqxhstivkhmxffgl.supabase.co/storage/v1/object/public/app-releases/DynamicScheduler.apk',
-  'DynamicScheduler Production Release v1.0.7:\n• Automated OTA in-app update engine with multi-tier fallback\n• Integrated high-precision Dhaka traffic and rain delay heuristics\n• Background departure countdown haptics and alarm',
+  'DynamicScheduler Production Release v1.0.8:\n• Removed exposed API key inputs from user settings for complete security\n• Automated OTA in-app update engine with multi-tier fallback\n• Integrated high-precision Dhaka traffic and rain delay heuristics',
   '40.1 MB',
   NOW()
 );
