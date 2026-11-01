@@ -74,13 +74,16 @@ jobs:
           # Ensure gradle.properties ends with a clean newline so no properties concatenate
           printf "\n" >> android/gradle.properties
 
-          # 2. Copy tracked native AppInstaller files and FileProvider XML
+          # 2. Copy tracked native AppInstaller files, FileProvider XML, and persistent signing keystore
           mkdir -p android/app/src/main/res/xml
           cp scripts/native/file_paths.xml android/app/src/main/res/xml/file_paths.xml
 
           mkdir -p android/app/src/main/java/com/dynamicscheduler/app
           cp scripts/native/AppInstallerModule.kt android/app/src/main/java/com/dynamicscheduler/app/
           cp scripts/native/AppInstallerPackage.kt android/app/src/main/java/com/dynamicscheduler/app/
+
+          # Ensure persistent signing keystore across all CI runs so APK signature never changes
+          cp scripts/native/debug.keystore android/app/debug.keystore
 
           # 3. Ensure FileProvider and Install permission are in AndroidManifest.xml
           if ! grep -q "REQUEST_INSTALL_PACKAGES" android/app/src/main/AndroidManifest.xml; then
