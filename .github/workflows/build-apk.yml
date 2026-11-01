@@ -152,7 +152,6 @@ jobs:
           files: build-output/DynamicScheduler.apk
 
       - name: 🚀 Publish OTA Update to Supabase (Storage & Database)
-        continue-on-error: true
         run: |
           node scripts/publish-update.js \
             --version "${{ env.VERSION }}" \

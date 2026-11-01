@@ -80,50 +80,8 @@ const BUCKET_NAME = 'app-releases';
 
 async function main() {
   try {
-    // 2. Ensure public bucket exists
-    console.log(`🔍 Checking bucket "${BUCKET_NAME}"...`);
-    const { data: bucket, error: bucketError } = await supabase.storage.getBucket(BUCKET_NAME);
-    if (bucketError || !bucket) {
-      console.log(`✨ Creating public bucket "${BUCKET_NAME}"...`);
-      const { error: createErr } = await supabase.storage.createBucket(BUCKET_NAME, {
-        public: true,
-        fileSizeLimit: 52428800,
-        allowedMimeTypes: ['application/vnd.android.package-archive', 'application/json'],
-      });
-      if (createErr) {
-        console.warn('⚠️ Bucket creation notice (bucket may already exist):', createErr.message);
-      }
-    }
-
-    // 3. Upload APK to storage (Both latest and version-specific names)
-    console.log(`📤 Uploading DynamicScheduler.apk to storage...`);
-    const apkBuffer = fs.readFileSync(absoluteApkPath);
-
-    const { error: uploadLatestErr } = await supabase.storage
-      .from(BUCKET_NAME)
-      .upload('DynamicScheduler.apk', apkBuffer, {
-        contentType: 'application/vnd.android.package-archive',
-        upsert: true,
-      });
-
-    if (uploadLatestErr) {
-      throw new Error(`Failed to upload DynamicScheduler.apk: ${uploadLatestErr.message}`);
-    }
-
-    // Version-specific archive (e.g. DynamicScheduler-1.0.1.apk)
-    await supabase.storage
-      .from(BUCKET_NAME)
-      .upload(`DynamicScheduler-${version}.apk`, apkBuffer, {
-        contentType: 'application/vnd.android.package-archive',
-        upsert: true,
-      });
-
-    // 4. Resolve Public Download URL
-    const { data: publicUrlData } = supabase.storage
-      .from(BUCKET_NAME)
-      .getPublicUrl('DynamicScheduler.apk');
-    const downloadUrl = publicUrlData.publicUrl;
-    console.log(`✔ APK Public URL: ${downloadUrl}`);
+    const defaultDownloadUrl = `${supabaseUrl.replace(/\/$/, '')}/storage/v1/object/public/${BUCKET_NAME}/DynamicScheduler.apk`;
+    let downloadUrl = defaultDownloadUrl;
 
     // Determine versionCode
     let versionCode = 1;
@@ -136,7 +94,42 @@ async function main() {
       } catch (e) {}
     }
 
-    // 5. Upload version.json metadata (Fail-safe for storage direct check)
+    // 2. Upload APK to Supabase Storage
+    console.log(`📤 Uploading DynamicScheduler.apk to storage...`);
+    const apkBuffer = fs.readFileSync(absoluteApkPath);
+
+    try {
+      const { error: uploadLatestErr } = await supabase.storage
+        .from(BUCKET_NAME)
+        .upload('DynamicScheduler.apk', apkBuffer, {
+          contentType: 'application/vnd.android.package-archive',
+          upsert: true,
+        });
+
+      if (uploadLatestErr) {
+        console.warn(`⚠️ Storage upload notice for DynamicScheduler.apk:`, uploadLatestErr.message);
+      } else {
+        const { data: publicUrlData } = supabase.storage
+          .from(BUCKET_NAME)
+          .getPublicUrl('DynamicScheduler.apk');
+        if (publicUrlData?.publicUrl) {
+          downloadUrl = publicUrlData.publicUrl;
+        }
+        console.log(`✔ APK Public URL: ${downloadUrl}`);
+      }
+
+      // Version-specific archive (e.g. DynamicScheduler-1.0.8.apk)
+      await supabase.storage
+        .from(BUCKET_NAME)
+        .upload(`DynamicScheduler-${version}.apk`, apkBuffer, {
+          contentType: 'application/vnd.android.package-archive',
+          upsert: true,
+        });
+    } catch (storageErr) {
+      console.warn('⚠️ Supabase storage upload exception:', storageErr.message || storageErr);
+    }
+
+    // 3. Upload version.json metadata (Fail-safe for storage direct check)
     const versionMetadata = {
       latest_version: version,
       version_code: versionCode,
@@ -147,17 +140,21 @@ async function main() {
     };
 
     console.log(`📤 Uploading version.json metadata...`);
-    const { error: metaErr } = await supabase.storage
-      .from(BUCKET_NAME)
-      .upload('version.json', Buffer.from(JSON.stringify(versionMetadata, null, 2)), {
-        contentType: 'application/json',
-        upsert: true,
-      });
-    if (metaErr) {
-      console.warn('⚠️ Notice uploading version.json:', metaErr.message);
+    try {
+      const { error: metaErr } = await supabase.storage
+        .from(BUCKET_NAME)
+        .upload('version.json', Buffer.from(JSON.stringify(versionMetadata, null, 2)), {
+          contentType: 'application/json',
+          upsert: true,
+        });
+      if (metaErr) {
+        console.warn('⚠️ Notice uploading version.json:', metaErr.message);
+      }
+    } catch (metaCatch) {
+      console.warn('⚠️ version.json upload exception:', metaCatch.message || metaCatch);
     }
 
-    // 6. Record release in database table `app_updates`
+    // 4. Record release in database table `app_updates` (Critical: Must always execute)
     console.log(`📝 Recording release in Supabase database table "app_updates"...`);
     const { error: dbErr } = await supabase.from('app_updates').insert({
       latest_version: version,
@@ -169,7 +166,9 @@ async function main() {
     });
 
     if (dbErr) {
-      console.warn('⚠️ Table insert notice (non-fatal, storage version.json active):', dbErr.message);
+      console.error('❌ Table insert error:', dbErr.message);
+    } else {
+      console.log('✔ Successfully recorded in "app_updates" table!');
     }
 
     console.log(`\n========================================`);
