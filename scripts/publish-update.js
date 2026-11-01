@@ -9,6 +9,11 @@
  *   node scripts/publish-update.js --version 1.0.1 --notes "Bug fixes" --file ./DynamicScheduler.apk
  */
 
+// Polyfill global WebSocket for Node 20 CI environments (Supabase Realtime check)
+if (typeof globalThis.WebSocket === 'undefined') {
+  globalThis.WebSocket = class DummyWebSocket {};
+}
+
 const fs = require('fs');
 const path = require('path');
 const { createClient } = require('@supabase/supabase-js');
@@ -74,6 +79,9 @@ if (fileSizeBytes > MAX_FILE_SIZE_BYTES) {
 
 const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: { persistSession: false },
+  realtime: {
+    transport: typeof WebSocket !== 'undefined' ? WebSocket : class DummyWebSocket {},
+  },
 });
 
 const BUCKET_NAME = 'app-releases';

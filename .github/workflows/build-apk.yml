@@ -156,7 +156,7 @@ jobs:
 
       - name: 🚀 Publish OTA Update to Supabase (Storage & Database)
         run: |
-          node scripts/publish-update.js \
+          node --experimental-websocket scripts/publish-update.js \
             --version "${{ env.VERSION }}" \
             --notes "Production Release v${{ env.VERSION }} with instant in-app OTA update" \
             --file "./build-output/DynamicScheduler.apk"
