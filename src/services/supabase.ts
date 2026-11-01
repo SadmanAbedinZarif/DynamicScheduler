@@ -38,10 +38,13 @@ export const resetSupabaseClient = (): void => {
 /**
  * Creates a standardized UserProfile object from a Supabase Session
  */
-export const createUserProfileFromSession = (session: {
-  user: any;
-  provider_token?: string | null;
-}): UserProfile => {
+export const createUserProfileFromSession = (
+  session: {
+    user: any;
+    provider_token?: string | null;
+  },
+  fallbackToken?: string | null
+): UserProfile => {
   const u = session.user;
   return {
     id: u.id,
@@ -52,7 +55,7 @@ export const createUserProfileFromSession = (session: {
       u.email?.split('@')[0] ||
       'Google User',
     avatarUrl: u.user_metadata?.avatar_url || u.user_metadata?.picture,
-    googleAccessToken: session.provider_token || undefined,
+    googleAccessToken: session.provider_token || fallbackToken || undefined,
   };
 };
 

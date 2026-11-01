@@ -46,6 +46,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [updateStatusText, setUpdateStatusText] = useState<string | null>(null);
 
+  // Hidden / Masked Developer Controls
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showSupabaseUrl, setShowSupabaseUrl] = useState(false);
+  const [showSupabaseKey, setShowSupabaseKey] = useState(false);
+  const [showGeminiKey, setShowGeminiKey] = useState(false);
+  const [showGoogleMapsKey, setShowGoogleMapsKey] = useState(false);
+  const [showOpenWeatherKey, setShowOpenWeatherKey] = useState(false);
+  const [showGoogleClientId, setShowGoogleClientId] = useState(false);
+
   const handleCheckUpdate = async () => {
     setCheckingUpdate(true);
     setUpdateStatusText(null);
@@ -75,6 +84,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
         setGoogleClientId(s.googleClientId || '');
         setBufferMinutes(String(s.advanceNoticeBufferMinutes || 15));
       });
+      // Always reset advanced collapsed state on modal open
+      setShowAdvanced(false);
+      setShowSupabaseUrl(false);
+      setShowSupabaseKey(false);
+      setShowGeminiKey(false);
+      setShowGoogleMapsKey(false);
+      setShowOpenWeatherKey(false);
+      setShowGoogleClientId(false);
     }
   }, [visible]);
 
@@ -108,82 +125,78 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
       >
         <View style={[styles.modalContent, { paddingBottom: Math.max(22, insets.bottom + 14) }]}>
           <View style={styles.header}>
-            <Text style={styles.headerTitle}>API Keys & Settings</Text>
+            <View>
+              <Text style={styles.headerTitle}>App Settings & Preferences</Text>
+              <Text style={styles.headerSubtitle}>System intelligence & departure controls</Text>
+            </View>
             <TouchableOpacity onPress={onClose} style={styles.closeBtn} activeOpacity={0.7}>
               <Ionicons name="close" size={16} color={theme.colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
           <ScrollView style={styles.form} showsVerticalScrollIndicator={false}>
-            <Text style={styles.sectionSubtitle}>
-              Configure custom API keys or leave blank to utilize built-in test & demo engines.
-            </Text>
+            {/* 1. Secure Pre-configured Services (Keys Hidden / Protected) */}
+            <View style={styles.servicesContainer}>
+              <Text style={styles.servicesHeader}>Cloud & AI Services</Text>
 
-            {/* Gemini AI Status Card */}
-            <View style={styles.secureCardGemini}>
-              <View style={styles.secureCardHeader}>
-                <Ionicons name="shield-checkmark" size={15} color={theme.colors.success} />
-                <Text style={styles.secureCardTitleGemini}>Gemini AI Commute Intelligence</Text>
-                <View style={styles.activePillGemini}>
-                  <Text style={styles.activePillText}>ACTIVE</Text>
+              {/* Gemini AI Status Card */}
+              <View style={styles.secureCardGemini}>
+                <View style={styles.secureCardHeader}>
+                  <Ionicons name="sparkles" size={15} color={theme.colors.success} />
+                  <Text style={styles.secureCardTitleGemini}>Gemini AI Commute Intelligence</Text>
+                  <View style={styles.activePillGemini}>
+                    <Text style={styles.activePillText}>ACTIVE</Text>
+                  </View>
                 </View>
+                <Text style={styles.secureCardDescGemini}>
+                  Pre-configured in environment. Synthesizes welcome greetings and context-aware departure alerts.
+                </Text>
               </View>
-              <Text style={styles.secureCardDescGemini}>
-                Pre-configured in environment. Synthesizes welcome greetings and context-aware departure alerts.
-              </Text>
-            </View>
 
-            {/* Google Maps Status Card */}
-            <View style={styles.secureCardMaps}>
-              <View style={styles.secureCardHeader}>
-                <Ionicons name="map" size={15} color={theme.colors.info} />
-                <Text style={styles.secureCardTitleMaps}>Google Maps & Traffic Engine</Text>
-                <View style={styles.activePillMaps}>
-                  <Text style={styles.activePillText}>ACTIVE</Text>
+              {/* Google Maps Status Card */}
+              <View style={styles.secureCardMaps}>
+                <View style={styles.secureCardHeader}>
+                  <Ionicons name="map" size={15} color={theme.colors.info} />
+                  <Text style={styles.secureCardTitleMaps}>Google Maps & Traffic Engine</Text>
+                  <View style={styles.activePillMaps}>
+                    <Text style={styles.activePillText}>ACTIVE</Text>
+                  </View>
                 </View>
+                <Text style={styles.secureCardDescMaps}>
+                  Pre-configured in environment. Computes live bottlenecks, transit distances, and traffic delays.
+                </Text>
               </View>
-              <Text style={styles.secureCardDescMaps}>
-                Pre-configured in environment. Computes live bottlenecks, transit distances, and traffic delays.
-              </Text>
+
+              {/* Supabase Cloud Backend Card */}
+              <View style={styles.secureCardSupabase}>
+                <View style={styles.secureCardHeader}>
+                  <Ionicons name="cloud-done" size={15} color={theme.colors.primary} />
+                  <Text style={styles.secureCardTitleSupabase}>Supabase Cloud Backend</Text>
+                  <View style={styles.activePillSupabase}>
+                    <Text style={styles.activePillText}>ACTIVE</Text>
+                  </View>
+                </View>
+                <Text style={styles.secureCardDescSupabase}>
+                  Pre-configured in environment. Manages encrypted user sessions, OAuth, and alert synchronization.
+                </Text>
+              </View>
+
+              {/* Weather & Doppler Card */}
+              <View style={styles.secureCardWeather}>
+                <View style={styles.secureCardHeader}>
+                  <Ionicons name="rainy" size={15} color={theme.colors.info} />
+                  <Text style={styles.secureCardTitleWeather}>Open-Meteo & Doppler Radar</Text>
+                  <View style={styles.activePillWeather}>
+                    <Text style={styles.activePillText}>ACTIVE</Text>
+                  </View>
+                </View>
+                <Text style={styles.secureCardDescWeather}>
+                  Zero-key required. Live precipitation, storm risk index, and hourly rain forecasting.
+                </Text>
+              </View>
             </View>
 
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Supabase Project URL</Text>
-              <TextInput
-                style={styles.input}
-                value={supabaseUrl}
-                onChangeText={setSupabaseUrl}
-                placeholder="https://your-project.supabase.co"
-                placeholderTextColor={theme.colors.textMuted}
-                autoCapitalize="none"
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Supabase Anon Key</Text>
-              <TextInput
-                style={styles.input}
-                value={supabaseAnonKey}
-                onChangeText={setSupabaseAnonKey}
-                placeholder="eyJhbGciOi..."
-                placeholderTextColor={theme.colors.textMuted}
-                secureTextEntry
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>OpenWeather API Key (Optional)</Text>
-              <TextInput
-                style={styles.input}
-                value={openWeatherApiKey}
-                onChangeText={setOpenWeatherApiKey}
-                placeholder="Leave blank for built-in Open-Meteo"
-                placeholderTextColor={theme.colors.textMuted}
-                secureTextEntry
-              />
-              <Text style={styles.hint}>Built-in Open-Meteo handles precipitation if left empty.</Text>
-            </View>
-
+            {/* 2. User Departure Preferences */}
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Default Advance Notice Buffer (Minutes)</Text>
               <TextInput
@@ -194,9 +207,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
                 placeholder="15"
                 placeholderTextColor={theme.colors.textMuted}
               />
+              <Text style={styles.hint}>
+                How many minutes before recommended departure you want to be alerted.
+              </Text>
             </View>
 
-            {/* In-App OTA Update Section */}
+            {/* 3. In-App OTA Update Section */}
             <View style={styles.updateCard}>
               <View style={styles.updateCardHeader}>
                 <View>
@@ -221,6 +237,201 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
               </View>
               {updateStatusText && (
                 <Text style={styles.updateStatusText}>{updateStatusText}</Text>
+              )}
+            </View>
+
+            {/* 4. Collapsible Advanced / Developer Key Overrides (Hidden by default) */}
+            <View style={styles.advancedSection}>
+              <TouchableOpacity
+                style={styles.advancedToggleBtn}
+                onPress={() => setShowAdvanced(!showAdvanced)}
+                activeOpacity={0.7}
+              >
+                <View style={styles.advancedToggleLeft}>
+                  <Ionicons name="key-outline" size={15} color={theme.colors.textSecondary} />
+                  <Text style={styles.advancedToggleText}>Custom API Keys (Developer)</Text>
+                </View>
+                <Ionicons
+                  name={showAdvanced ? 'chevron-up' : 'chevron-down'}
+                  size={16}
+                  color={theme.colors.textSecondary}
+                />
+              </TouchableOpacity>
+
+              {showAdvanced && (
+                <View style={styles.advancedContent}>
+                  <Text style={styles.advancedNote}>
+                    All keys are secured and hidden by default. Only enter values here if you are overriding default cloud infrastructure.
+                  </Text>
+
+                  {/* Supabase URL Field */}
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.label}>Supabase Project URL</Text>
+                    <View style={styles.passwordRow}>
+                      <TextInput
+                        style={styles.passwordInput}
+                        value={supabaseUrl}
+                        onChangeText={setSupabaseUrl}
+                        placeholder="https://your-project.supabase.co"
+                        placeholderTextColor={theme.colors.textMuted}
+                        secureTextEntry={!showSupabaseUrl}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                      />
+                      <TouchableOpacity
+                        style={styles.eyeBtn}
+                        onPress={() => setShowSupabaseUrl(!showSupabaseUrl)}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons
+                          name={showSupabaseUrl ? 'eye-off-outline' : 'eye-outline'}
+                          size={16}
+                          color={theme.colors.textSecondary}
+                        />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  {/* Supabase Anon Key Field */}
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.label}>Supabase Anon Key</Text>
+                    <View style={styles.passwordRow}>
+                      <TextInput
+                        style={styles.passwordInput}
+                        value={supabaseAnonKey}
+                        onChangeText={setSupabaseAnonKey}
+                        placeholder="eyJhbGciOi..."
+                        placeholderTextColor={theme.colors.textMuted}
+                        secureTextEntry={!showSupabaseKey}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                      />
+                      <TouchableOpacity
+                        style={styles.eyeBtn}
+                        onPress={() => setShowSupabaseKey(!showSupabaseKey)}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons
+                          name={showSupabaseKey ? 'eye-off-outline' : 'eye-outline'}
+                          size={16}
+                          color={theme.colors.textSecondary}
+                        />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  {/* Gemini API Key Field */}
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.label}>Gemini API Key</Text>
+                    <View style={styles.passwordRow}>
+                      <TextInput
+                        style={styles.passwordInput}
+                        value={geminiApiKey}
+                        onChangeText={setGeminiApiKey}
+                        placeholder="AIzaSy..."
+                        placeholderTextColor={theme.colors.textMuted}
+                        secureTextEntry={!showGeminiKey}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                      />
+                      <TouchableOpacity
+                        style={styles.eyeBtn}
+                        onPress={() => setShowGeminiKey(!showGeminiKey)}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons
+                          name={showGeminiKey ? 'eye-off-outline' : 'eye-outline'}
+                          size={16}
+                          color={theme.colors.textSecondary}
+                        />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  {/* Google Maps API Key Field */}
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.label}>Google Maps API Key</Text>
+                    <View style={styles.passwordRow}>
+                      <TextInput
+                        style={styles.passwordInput}
+                        value={googleMapsApiKey}
+                        onChangeText={setGoogleMapsApiKey}
+                        placeholder="AIzaSy..."
+                        placeholderTextColor={theme.colors.textMuted}
+                        secureTextEntry={!showGoogleMapsKey}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                      />
+                      <TouchableOpacity
+                        style={styles.eyeBtn}
+                        onPress={() => setShowGoogleMapsKey(!showGoogleMapsKey)}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons
+                          name={showGoogleMapsKey ? 'eye-off-outline' : 'eye-outline'}
+                          size={16}
+                          color={theme.colors.textSecondary}
+                        />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  {/* OpenWeather API Key Field */}
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.label}>OpenWeather API Key (Optional)</Text>
+                    <View style={styles.passwordRow}>
+                      <TextInput
+                        style={styles.passwordInput}
+                        value={openWeatherApiKey}
+                        onChangeText={setOpenWeatherApiKey}
+                        placeholder="Leave blank for built-in Open-Meteo"
+                        placeholderTextColor={theme.colors.textMuted}
+                        secureTextEntry={!showOpenWeatherKey}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                      />
+                      <TouchableOpacity
+                        style={styles.eyeBtn}
+                        onPress={() => setShowOpenWeatherKey(!showOpenWeatherKey)}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons
+                          name={showOpenWeatherKey ? 'eye-off-outline' : 'eye-outline'}
+                          size={16}
+                          color={theme.colors.textSecondary}
+                        />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  {/* Google Client ID Field */}
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.label}>Google OAuth Client ID</Text>
+                    <View style={styles.passwordRow}>
+                      <TextInput
+                        style={styles.passwordInput}
+                        value={googleClientId}
+                        onChangeText={setGoogleClientId}
+                        placeholder="e.g. 123456789-abc.apps.googleusercontent.com"
+                        placeholderTextColor={theme.colors.textMuted}
+                        secureTextEntry={!showGoogleClientId}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                      />
+                      <TouchableOpacity
+                        style={styles.eyeBtn}
+                        onPress={() => setShowGoogleClientId(!showGoogleClientId)}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons
+                          name={showGoogleClientId ? 'eye-off-outline' : 'eye-outline'}
+                          size={16}
+                          color={theme.colors.textSecondary}
+                        />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
               )}
             </View>
 
@@ -279,6 +490,11 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
   },
+  headerSubtitle: {
+    color: theme.colors.textSecondary,
+    fontSize: 11,
+    marginTop: 2,
+  },
   closeBtn: {
     width: 28,
     height: 28,
@@ -292,11 +508,14 @@ const styles = StyleSheet.create({
   form: {
     marginTop: 10,
   },
-  sectionSubtitle: {
-    color: theme.colors.textSecondary,
-    fontSize: 11.5,
+  servicesContainer: {
     marginBottom: 12,
-    lineHeight: 16,
+  },
+  servicesHeader: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: theme.colors.textPrimary,
+    marginBottom: 8,
   },
   inputGroup: {
     marginBottom: 12,
@@ -317,6 +536,27 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.colors.border,
   },
+  passwordRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.colors.surfaceSubtle,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  passwordInput: {
+    flex: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    color: theme.colors.textPrimary,
+    fontSize: 13,
+  },
+  eyeBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   hint: {
     color: theme.colors.textMuted,
     fontSize: 10.5,
@@ -328,9 +568,25 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.successBorder,
     borderRadius: 8,
     padding: 10,
-    marginBottom: 10,
+    marginBottom: 8,
   },
   secureCardMaps: {
+    backgroundColor: theme.colors.infoLight,
+    borderWidth: 1,
+    borderColor: theme.colors.infoBorder,
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 8,
+  },
+  secureCardSupabase: {
+    backgroundColor: theme.colors.primaryLight,
+    borderWidth: 1,
+    borderColor: theme.colors.primaryBorder,
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 8,
+  },
+  secureCardWeather: {
     backgroundColor: theme.colors.infoLight,
     borderWidth: 1,
     borderColor: theme.colors.infoBorder,
@@ -356,6 +612,18 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     flex: 1,
   },
+  secureCardTitleSupabase: {
+    color: theme.colors.primaryDark,
+    fontSize: 12,
+    fontWeight: '700',
+    flex: 1,
+  },
+  secureCardTitleWeather: {
+    color: theme.colors.infoText,
+    fontSize: 12,
+    fontWeight: '700',
+    flex: 1,
+  },
   activePillGemini: {
     backgroundColor: theme.colors.success,
     paddingHorizontal: 5,
@@ -363,6 +631,18 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   activePillMaps: {
+    backgroundColor: theme.colors.info,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 4,
+  },
+  activePillSupabase: {
+    backgroundColor: theme.colors.primary,
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 4,
+  },
+  activePillWeather: {
     backgroundColor: theme.colors.info,
     paddingHorizontal: 5,
     paddingVertical: 1.5,
@@ -384,14 +664,24 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     lineHeight: 15,
   },
+  secureCardDescSupabase: {
+    color: theme.colors.primaryDark,
+    fontSize: 10.5,
+    lineHeight: 15,
+  },
+  secureCardDescWeather: {
+    color: theme.colors.infoText,
+    fontSize: 10.5,
+    lineHeight: 15,
+  },
   updateCard: {
     backgroundColor: '#F8FAFC',
     borderRadius: 10,
     borderWidth: 1,
     borderColor: theme.colors.border,
     padding: 12,
-    marginTop: 6,
-    marginBottom: 4,
+    marginTop: 4,
+    marginBottom: 10,
   },
   updateCardHeader: {
     flexDirection: 'row',
@@ -428,6 +718,45 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: theme.colors.textSecondary,
     marginTop: 8,
+  },
+  advancedSection: {
+    marginTop: 4,
+    marginBottom: 6,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: 8,
+    backgroundColor: '#FAFAFA',
+    overflow: 'hidden',
+  },
+  advancedToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  advancedToggleLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  advancedToggleText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: theme.colors.textSecondary,
+  },
+  advancedContent: {
+    paddingHorizontal: 12,
+    paddingBottom: 10,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+    paddingTop: 10,
+  },
+  advancedNote: {
+    fontSize: 10.5,
+    color: theme.colors.textMuted,
+    lineHeight: 14,
+    marginBottom: 10,
   },
   footer: {
     flexDirection: 'row',

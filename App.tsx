@@ -9,7 +9,7 @@ import { HomeScreen } from './src/screens/HomeScreen';
 import { SettingsModal } from './src/components/SettingsModal';
 import { AppUpdateModal } from './src/components/AppUpdateModal';
 import { UserProfile, AppSettings } from './src/types';
-import { getStoredUser, saveStoredUser, saveStoredGoogleToken } from './src/services/storage';
+import { getStoredUser, saveStoredUser, getStoredGoogleToken, saveStoredGoogleToken } from './src/services/storage';
 import { initializeNotifications } from './src/services/notifications';
 import { checkForAppUpdates, AppUpdateInfo } from './src/services/AppUpdateService';
 import {
@@ -65,7 +65,9 @@ export default function App() {
           const { data: authListener } = supabase.auth.onAuthStateChange(
             async (event, session) => {
               if (session?.user) {
-                const profile = createUserProfileFromSession(session);
+                const storedToken = await getStoredGoogleToken();
+                const effectiveToken = session.provider_token || storedToken || undefined;
+                const profile = createUserProfileFromSession(session, effectiveToken);
                 setUser(profile);
                 await saveStoredUser(profile);
                 if (session.provider_token) {
