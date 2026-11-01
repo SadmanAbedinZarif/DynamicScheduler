@@ -3,8 +3,8 @@ import { getSupabaseClient } from './supabase';
 import { getStoredSettings } from './storage';
 
 // In-app version tracking constants (managed automatically by scripts/bump-version.js)
-export const CURRENT_APP_VERSION = "1.0.6";
-export const CURRENT_BUILD_NUMBER = 7;
+export const CURRENT_APP_VERSION = "1.0.7";
+export const CURRENT_BUILD_NUMBER = 8;
 
 export interface AppUpdateInfo {
   hasUpdate: boolean;
@@ -14,6 +14,8 @@ export interface AppUpdateInfo {
   downloadUrl: string;
   releaseNotes: string;
   apkSizeMb: string;
+  checkFailed?: boolean;
+  errorMessage?: string;
 }
 
 export interface DownloadProgress {
@@ -106,8 +108,47 @@ export const checkForAppUpdates = async (): Promise<AppUpdateInfo> => {
       }
     }
 
+    // 3. GitHub Releases Fallback: Check latest public release tag & APK asset
     if (!latestVersion) {
-      return fallbackInfo;
+      try {
+        const ghRes = await fetch(
+          'https://api.github.com/repos/saikotme/DynamicScheduler/releases/latest',
+          {
+            headers: {
+              Accept: 'application/vnd.github.v3+json',
+              'User-Agent': 'DynamicScheduler-App',
+            },
+          }
+        );
+        if (ghRes.ok) {
+          const ghData = await ghRes.json();
+          const ghTag = (ghData.tag_name || '').replace(/^v/i, '').trim();
+          const apkAsset = Array.isArray(ghData.assets)
+            ? ghData.assets.find((a: any) => (a.name || '').endsWith('.apk'))
+            : null;
+
+          if (ghTag && apkAsset?.browser_download_url) {
+            latestVersion = ghTag;
+            downloadUrl = apkAsset.browser_download_url;
+            releaseNotes = ghData.body || `Production Release v${ghTag}`;
+            apkSizeMb = apkAsset.size
+              ? `${(apkAsset.size / (1024 * 1024)).toFixed(1)} MB`
+              : '40.0 MB';
+          }
+        }
+      } catch (ghErr) {
+        console.warn('Fallback GitHub Releases check error:', ghErr);
+      }
+    }
+
+    // If all update sources failed to return a version, report server unreachable instead of false "up-to-date"
+    if (!latestVersion) {
+      return {
+        ...fallbackInfo,
+        latestVersion: '',
+        checkFailed: true,
+        errorMessage: 'Could not reach update server. Check network or Supabase setup.',
+      };
     }
 
     // Default download URL fallback if not absolute

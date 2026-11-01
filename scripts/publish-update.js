@@ -178,7 +178,13 @@ async function main() {
     console.log(`🔗 Direct Download: ${downloadUrl}`);
     console.log(`========================================\n`);
   } catch (err) {
-    console.warn('⚠️ Notice: Supabase release publication encountered an issue (add SUPABASE_SERVICE_ROLE_KEY to repository secrets to enable direct bucket write):', err.message || err);
+    console.warn('\n⚠️ ========================================');
+    console.warn('⚠️ Supabase Release Publication Notice:');
+    console.warn(`⚠️ Error: ${err.message || err}`);
+    console.warn('⚠️ To enable automated Supabase OTA uploads:');
+    console.warn('⚠️ 1. Execute `supabase_update_fix.sql` in your Supabase SQL Editor.');
+    console.warn('⚠️ 2. Add `SUPABASE_SERVICE_ROLE_KEY` to your GitHub Repository Secrets.');
+    console.warn('⚠️ ========================================\n');
     process.exit(0);
   }
 }

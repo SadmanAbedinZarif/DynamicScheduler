@@ -64,14 +64,49 @@ CREATE TABLE IF NOT EXISTS public.app_updates (
 ALTER TABLE public.app_updates ENABLE ROW LEVEL SECURITY;
 
 -- Allow public read access to app_updates so any client can check for updates
+DROP POLICY IF EXISTS "Allow public read access to app_updates" ON public.app_updates;
 CREATE POLICY "Allow public read access to app_updates"
   ON public.app_updates FOR SELECT
+  TO public
   USING (true);
 
--- Allow authenticated/service role to insert updates
-CREATE POLICY "Allow service role to manage app_updates"
+-- Allow authenticated/service role/CI to insert updates
+DROP POLICY IF EXISTS "Allow service role to manage app_updates" ON public.app_updates;
+DROP POLICY IF EXISTS "Allow release publishers to manage app_updates" ON public.app_updates;
+CREATE POLICY "Allow release publishers to manage app_updates"
   ON public.app_updates FOR ALL
+  TO public
   USING (true)
   WITH CHECK (true);
 
 CREATE INDEX IF NOT EXISTS idx_app_updates_published_at ON public.app_updates(published_at DESC);
+
+-- 4. Create Public Storage Bucket for App Releases
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+  'app-releases',
+  'app-releases',
+  true,
+  52428800,
+  ARRAY['application/vnd.android.package-archive', 'application/json']
+)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+-- Storage RLS Policies
+DROP POLICY IF EXISTS "Public Access to App Releases" ON storage.objects;
+CREATE POLICY "Public Access to App Releases"
+  ON storage.objects FOR SELECT
+  TO public
+  USING (bucket_id = 'app-releases');
+
+DROP POLICY IF EXISTS "Publishers Upload to App Releases" ON storage.objects;
+CREATE POLICY "Publishers Upload to App Releases"
+  ON storage.objects FOR INSERT
+  TO public
+  WITH CHECK (bucket_id = 'app-releases');
+
+DROP POLICY IF EXISTS "Publishers Update App Releases" ON storage.objects;
+CREATE POLICY "Publishers Update App Releases"
+  ON storage.objects FOR UPDATE
+  TO public
+  USING (bucket_id = 'app-releases');

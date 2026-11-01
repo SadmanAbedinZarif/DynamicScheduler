@@ -63,6 +63,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
       if (info.hasUpdate) {
         setUpdateInfo(info);
         setShowUpdateModal(true);
+      } else if (info.checkFailed) {
+        setUpdateStatusText(info.errorMessage || 'Could not reach update server.');
       } else {
         setUpdateStatusText(`You're on the latest version (v${CURRENT_APP_VERSION})`);
       }

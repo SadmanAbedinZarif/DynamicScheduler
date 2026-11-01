@@ -1,6 +1,6 @@
 {
   "name": "dynamicscheduler",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "main": "index.ts",
   "engines": {
     "node": ">=20 <21"
