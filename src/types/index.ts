@@ -150,3 +150,12 @@ export interface DepartureAlarm {
   scheduledNotificationId?: string;
   createdAt: string;
 }
+
+export interface VoiceScheduleResult {
+  title: string;
+  destination: string;
+  targetTime: string; // ISO string
+  spokenConfirmation: string;
+  confidence: 'high' | 'medium';
+  rawTranscript: string;
+}

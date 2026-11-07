@@ -7,7 +7,9 @@ import {
   RefreshControl,
   FlatList,
   Vibration,
+  TouchableOpacity,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { Header } from '../components/Header';
 import { EventCard } from '../components/EventCard';
 import { SettingsModal } from '../components/SettingsModal';
@@ -16,6 +18,7 @@ import { GoogleMapRouteView } from '../components/GoogleMapRouteView';
 import { DepartureAlarmCard } from '../components/DepartureAlarmCard';
 import { AlarmRingingModal } from '../components/AlarmRingingModal';
 import { CommuteForecastCard } from '../components/CommuteForecastCard';
+import { VoiceAssistantModal } from '../components/VoiceAssistantModal';
 
 import {
   UserProfile,
@@ -86,6 +89,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
   const [loadingPlan, setLoadingPlan] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
+  const [voiceModalVisible, setVoiceModalVisible] = useState(false);
 
   // 1. Fetch Location
   const loadLocation = useCallback(async (): Promise<Coordinates> => {
@@ -234,6 +238,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
     setArrivalTime(target);
     await handleCalculateTrip(destination, target);
   }, [destination, tripPlan, departurePlan, handleCalculateTrip]);
+
+  const handleVoiceScheduleTrip = useCallback(
+    async (newDest: string, newTargetTime: Date, title?: string) => {
+      setDestination(newDest);
+      setArrivalTime(newTargetTime);
+
+      const newEvent: CalendarEvent = {
+        id: `voice-${Date.now()}`,
+        title: title || `Trip to ${newDest.split(',')[0]}`,
+        start: newTargetTime.toISOString(),
+        end: new Date(newTargetTime.getTime() + 60 * 60 * 1000).toISOString(),
+        location: newDest,
+      };
+
+      setEvents((prev) => [newEvent, ...prev.filter((e) => e.id !== newEvent.id)]);
+      setSelectedEvent(newEvent);
+
+      await handleCalculateTrip(newDest, newTargetTime);
+    },
+    [handleCalculateTrip]
+  );
 
   // Initial Boot Flow
   useEffect(() => {
@@ -513,6 +538,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
       <Header
         user={user}
         onOpenSettings={() => setSettingsVisible(true)}
+        onOpenVoiceAssistant={() => setVoiceModalVisible(true)}
         onLogout={handleLogout}
       />
 
@@ -529,6 +555,34 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
           />
         }
       >
+        {/* Voice Assistant Quick Banner */}
+        <TouchableOpacity
+          style={styles.voiceBanner}
+          onPress={() => setVoiceModalVisible(true)}
+          activeOpacity={0.8}
+        >
+          <View style={styles.voiceBannerLeft}>
+            <View style={styles.voiceBannerIcon}>
+              <Ionicons name="mic" size={17} color="#FFFFFF" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <Text style={styles.voiceBannerTitle}>AI Voice Commute Assistant</Text>
+                <View style={styles.aiPill}>
+                  <Text style={styles.aiPillText}>FREE AI</Text>
+                </View>
+              </View>
+              <Text style={styles.voiceBannerSubtitle} numberOfLines={1}>
+                Tap to speak: "Class at NSU tomorrow at 2 PM"
+              </Text>
+            </View>
+          </View>
+          <View style={styles.voiceBannerAction}>
+            <Text style={styles.voiceBannerActionText}>Speak</Text>
+            <Ionicons name="sparkles" size={12} color={theme.colors.primary} style={{ marginLeft: 3 }} />
+          </View>
+        </TouchableOpacity>
+
         {/* 1. Destination Input, Time, & Calculated Departure Time Card */}
         <TripPlannerCard
           currentLocation={location}
@@ -610,6 +664,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
         onDismiss={handleDismissRinging}
         onSnooze={handleSnoozeRinging}
       />
+
+      {/* Voice Assistant Modal */}
+      <VoiceAssistantModal
+        visible={voiceModalVisible}
+        onClose={() => setVoiceModalVisible(false)}
+        onScheduleTrip={handleVoiceScheduleTrip}
+      />
     </View>
   );
 };
@@ -655,5 +716,77 @@ const styles = StyleSheet.create({
     color: theme.colors.textMuted,
     fontSize: 12,
     paddingVertical: 14,
+  },
+  voiceBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    marginHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 4,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(79, 70, 229, 0.25)',
+    shadowColor: theme.colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  voiceBannerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    marginRight: 10,
+  },
+  voiceBannerIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: theme.colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  voiceBannerTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: theme.colors.textPrimary,
+  },
+  aiPill: {
+    backgroundColor: theme.colors.primaryLight,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 4,
+    marginLeft: 6,
+  },
+  aiPillText: {
+    fontSize: 8,
+    fontWeight: '800',
+    color: theme.colors.primary,
+    letterSpacing: 0.5,
+  },
+  voiceBannerSubtitle: {
+    fontSize: 11,
+    color: theme.colors.textSecondary,
+    marginTop: 1,
+  },
+  voiceBannerAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: theme.colors.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: theme.colors.primaryBorder,
+  },
+  voiceBannerActionText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: theme.colors.primary,
   },
 });

@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>DynamicScheduler Documentation</title>
+<style>
+  @page {
+    size: A4;
+    margin: 16mm;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #1e293b;
+    background: #ffffff;
+    line-height: 1.6;
+    font-size: 10pt;
+    margin: 0;
+    padding: 20px 40px;
+    max-width: 900px;
+    margin: auto;
+  }
+  h1 { color: #0f172a; font-size: 20pt; border-bottom: 2px solid #4f46e5; padding-bottom: 8px; margin-top: 10px; }
+  h2 { color: #1e1b4b; font-size: 14pt; border-left: 4px solid #4f46e5; padding-left: 8px; margin-top: 24px; }
+  h3 { color: #312e81; font-size: 11.5pt; margin-top: 16px; }
+  h4 { color: #4338ca; font-size: 10.5pt; margin-top: 12px; }
+  p { margin: 6px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 8.5pt; }
+  th { background: #1e293b; color: #ffffff; text-align: left; padding: 7px 10px; font-weight: 600; }
+  td { padding: 6px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+  tr:nth-child(even) td { background: #f8fafc; }
+  pre { background: #0f172a; color: #f8fafc; border-radius: 6px; padding: 10px 14px; font-family: monospace; font-size: 8pt; overflow-x: auto; }
+  code { background: #f1f5f9; color: #0f172a; font-family: monospace; font-size: 8.5pt; padding: 1px 4px; border-radius: 3px; }
+  pre code { background: transparent; color: inherit; padding: 0; }
+  blockquote { border-left: 4px solid #3b82f6; background: #f8fafc; margin: 10px 0; padding: 10px 14px; font-style: italic; }
+  li { margin: 4px 0; }
+  hr { border: none; border-top: 1px solid #cbd5e1; margin: 20px 0; }
+  .spacer { height: 4px; }
+  .math-inline { font-family: "Cambria Math", "Latin Modern Math", serif; font-style: italic; color: #312e81; background: #eef2ff; padding: 0 4px; border-radius: 3px; }
+  .math-block { font-family: "Cambria Math", "Latin Modern Math", serif; font-style: italic; color: #312e81; background: #eef2ff; padding: 8px 12px; border-radius: 6px; text-align: center; margin: 8px 0; }
+</style>
+</head>
+<body>
+<h1>DynamicScheduler — Comprehensive Technical Project Report</h1>
+<div class="spacer"></div>
+<hr>
+<div class="spacer"></div>
+<h2>Executive Summary of Completed Work</h2>
+<div class="spacer"></div>
+<pre><code class="language-mermaid">
+flowchart TD
+    subgraph ClientLayer[&quot;1. Presentation &amp; Mobile Client Layer&quot;]
+        UI_Home[&quot;HomeScreen Dashboard&quot;]
+        UI_Plan[&quot;TripPlannerCard (7-Day Strip + &#x27;Go Right Now&#x27;)&quot;]
+        UI_Alarm[&quot;DepartureAlarmCard &amp; Ringing Modal (Audio + Vibration)&quot;]
+        UI_Forecast[&quot;CommuteForecastCard (Transparent Math &amp; Data Breakdown)&quot;]
+        UI_Map[&quot;GoogleMapRouteView (Interactive Route Map)&quot;]
+    end
+
+    subgraph IntelligenceLayer[&quot;2. Commute Intelligence &amp; Orchestration (orchestrator.ts)&quot;]
+        MATH[&quot;Deterministic Departure Math Engine&quot;]
+        GEMINI[&quot;Gemini 2.5 Flash Contextual Reasoning Engine&quot;]
+    end
+
+    subgraph ServiceLayer[&quot;3. Data Ingestion &amp; Integration Services&quot;]
+        AUTH[&quot;Supabase &amp; Google OAuth 2.0 (supabase.ts)&quot;]
+        LOC[&quot;Expo Location &amp; Geocoding (location.ts)&quot;]
+        AUTO[&quot;Place Autocomplete Engine (places.ts)&quot;]
+        WEATH[&quot;Open-Meteo 7-Day Hourly Forecast + BMD Climate (weather.ts)&quot;]
+        TRAFF[&quot;Google Routes v2 + Dhaka Workweek Congestion (googleMaps.ts)&quot;]
+        CAL[&quot;Google Calendar REST API v3 (googleCalendar.ts)&quot;]
+        NOTIF[&quot;Expo Notifications &amp; Web Audio Chimes (alarmAudio.ts, notifications.ts)&quot;]
+    end
+
+    ClientLayer &lt;--&gt; IntelligenceLayer
+    IntelligenceLayer &lt;--&gt; ServiceLayer
+</code></pre>
+<div class="spacer"></div>
+<hr>
+<div class="spacer"></div>
+<h2>Question 1: What is Used in the Google Sign-In?</h2>
+<div class="spacer"></div>
+<h3>Technical Implementation</h3>
+<li><strong>Primary Authentication Broker</strong>: <strong>Supabase Auth</strong> (<code>@supabase/supabase-js</code>) integrating Google OAuth 2.0.</li>
+<li><strong>Native Browser Flow</strong>: <strong>Expo WebBrowser</strong> (<code>expo-web-browser</code>) combined with <strong>Expo AuthSession / Crypto</strong> (<code>expo-auth-session</code>, <code>expo-crypto</code>).</li>
+<li><strong>Source Files</strong>: [<code>src/services/supabase.ts</code>](file:///Users/zadarist/Documents/GitHub/DynamicScheduler/src/services/supabase.ts), [<code>src/screens/LoginScreen.tsx</code>](file:///Users/zadarist/Documents/GitHub/DynamicScheduler/src/screens/LoginScreen.tsx).</li>
+<div class="spacer"></div>
+<h3>How It Works Under the Hood</h3>
+<li><strong>OAuth 2.0 Handshake</strong>: When the user taps <strong>&quot;Sign in with Google&quot;</strong>, the app invokes:</li>
+<pre><code class="language-typescript">
+   supabase.auth.signInWithOAuth({
+     provider: &#x27;google&#x27;,
+     options: {
+       redirectTo: AuthSession.makeRedirectUri(),
+       scopes: &#x27;openid email profile https://www.googleapis.com/auth/calendar.readonly&#x27;,
+       queryParams: { access_type: &#x27;offline&#x27;, prompt: &#x27;consent&#x27; },
+     },
+   });
+</code></pre>
+<li><strong>Deep-Link Redirection</strong>: The browser opens Google’s OAuth consent screen. Upon approval, Google redirects back to the app via deep-link scheme.</li>
+<li><strong>Session Persistence</strong>: Supabase parses the returned authorization code, establishes a verified PostgreSQL user profile in the database, and caches the <code>googleAccessToken</code> and session tokens in device <code>AsyncStorage</code>.</li>
+<li><strong>Keyless Demo Mode Bypass</strong>: For academic evaluation, examiners can bypass OAuth by tapping <strong>&quot;Continue as Guest (Demo Mode)&quot;</strong>, initializing an authenticated mock commuter session (<code>demo_token_active</code>) without needing active Google Cloud credentials.</li>
+<div class="spacer"></div>
+<h3>Contribution to the Full Project</h3>
+<li>Provides secure, passwordless authentication.</li>
+<li>Automatically authorizes the app to ingest the user&#x27;s real class schedule from <strong>Google Calendar</strong> without building a custom backend server.</li>
+<div class="spacer"></div>
+<hr>
+<div class="spacer"></div>
+<h2>Question 2: How We Are Getting the Current Location?</h2>
+<div class="spacer"></div>
+<h3>Technical Implementation</h3>
+<li><strong>Primary Package</strong>: <strong><code>expo-location</code></strong> (<code>Location.requestForegroundPermissionsAsync</code>, <code>Location.getCurrentPositionAsync</code>, <code>Location.reverseGeocodeAsync</code>).</li>
+<li><strong>Source File</strong>: [<code>src/services/location.ts</code>](file:///Users/zadarist/Documents/GitHub/DynamicScheduler/src/services/location.ts).</li>
+<div class="spacer"></div>
+<h3>How It Works Step-by-Step</h3>
+<li><strong>Permission Request</strong>: At app startup, the app checks and requests operating system foreground location permissions:</li>
+<pre><code class="language-typescript">
+   const { status } = await Location.requestForegroundPermissionsAsync();
+</code></pre>
+<li><strong>Balanced GPS Query</strong>: If granted, it requests device GPS coordinates using balanced accuracy (<code>Location.Accuracy.Balanced</code>) to minimize battery consumption:</li>
+<pre><code class="language-typescript">
+   const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+</code></pre>
+<li><strong>Reverse Geocoding</strong>: The raw numerical coordinates <span class="math-inline">(\text{latitude}, \text{longitude})</span> are passed to <code>Location.reverseGeocodeAsync</code> to resolve human-readable street and city names (e.g., <em>&quot;Dhanmondi, Dhaka&quot;</em> or <em>&quot;Bashundhara R/A, Dhaka&quot;</em>).</li>
+<li><strong>Resilient Dhaka Fallback</strong>: If permissions are denied, the phone GPS is disabled, or the app runs in an emulator, the system gracefully falls back to default Dhaka metropolitan coordinates (<span class="math-inline">23.8103^\circ\text{ N}, 90.4125^\circ\text{ E}</span> — Bashundhara R/A) so the departure calculator never crashes.</li>
+<div class="spacer"></div>
+<h3>Contribution to the Full Project</h3>
+<li>Supplies the spatial starting point <span class="math-inline">(x_0, y_0)</span> from which route distance, free-flow drive duration, and corridor traffic bottlenecks are calculated.</li>
+<div class="spacer"></div>
+<hr>
+<div class="spacer"></div>
+<h2>Question 3: How We Added the Live Maps &amp; Place Autocomplete?</h2>
+<div class="spacer"></div>
+<h3>Technical Implementation</h3>
+<li><strong>Embedded Route Map View</strong>: [<code>src/components/GoogleMapRouteView.tsx</code>](file:///Users/zadarist/Documents/GitHub/DynamicScheduler/src/components/GoogleMapRouteView.tsx).</li>
+<li><strong>Live Autocomplete Engine</strong>: [<code>src/services/places.ts</code>](file:///Users/zadarist/Documents/GitHub/DynamicScheduler/src/services/places.ts), [<code>src/components/TripPlannerCard.tsx</code>](file:///Users/zadarist/Documents/GitHub/DynamicScheduler/src/components/TripPlannerCard.tsx).</li>
+<div class="spacer"></div>
+<pre><code class="language-mermaid">
+flowchart LR
+    A[&quot;User types in Destination (e.g. &#x27;debe&#x27;)&quot;] --&gt; B[&quot;1. Instant Local Landmark Database (0ms latency)&quot;]
+    A --&gt; C[&quot;2. Live Photon OpenStreetMap API (Biased to Dhaka)&quot;]
+    A --&gt; D[&quot;3. Google Places API (if API Key provided)&quot;]
+    B &amp; C &amp; D --&gt; E[&quot;Dropdown with Pin Icon, Bold Name &amp; Suburb&quot;]
+    E --&gt; F[&quot;One-Tap Selection -&gt; Coordinates -&gt; Map Route View&quot;]
+</code></pre>
+<div class="spacer"></div>
+<h3>How Live Maps Work Across Platforms</h3>
+<li><strong>Web Platform</strong>: Embeds a responsive Google Maps iframe using dynamic URL encoding:</li>
+<pre><code class="language-typescript">
+   const mapUrl = `https://www.google.com/maps?saddr=${encodeURIComponent(origin)}&amp;daddr=${encodeURIComponent(destination)}&amp;output=embed`;
+</code></pre>
+<p>Renders the exact route geometry, flyovers, and turns directly inside the app.</p>
+<li><strong>Mobile Platform (Android / iOS)</strong>: Provides a native deep-linking card that invokes the external Google Maps application (<code>Linking.openURL(&#x27;https://www.google.com/maps/dir/?api=1&amp;origin=...&amp;destination=...&#x27;)</code>).</li>
+<div class="spacer"></div>
+<h3>How Google Maps-Style Autocomplete Works</h3>
+<li>As the user types into the destination field, a debounced search (180ms) queries:</li>
+<li><strong>Instant Bangladesh Local Catalog</strong>: NSU, Govt. Debendra College Manikganj, AIUB, BRACU, BUET, DU, Dhanmondi 27, Mirpur 10, Uttara, etc.</li>
+<li><strong>OpenStreetMap Photon Geocoder</strong>: Public zero-key search biased to Bangladesh coordinates (<code>lat: 23.81, lon: 90.41</code>).</li>
+<li>Renders a suggestion box displaying the <strong>location pin icon (<code>📍</code>)</strong>, <strong>bold place name</strong>, and <strong>district/city subtext</strong> matching the Google Maps mobile interface.</li>
+<div class="spacer"></div>
+<h3>Contribution to the Full Project</h3>
+<li>Eliminates user destination typing errors, resolves landmark coordinates accurately, and provides visual confirmation of the transit corridor.</li>
+<div class="spacer"></div>
+<hr>
+<div class="spacer"></div>
+<h2>Question 4: How We Added the Alarm?</h2>
+<div class="spacer"></div>
+<h3>Technical Implementation</h3>
+<li><strong>Audio Synthesis Engine</strong>: [<code>src/services/alarmAudio.ts</code>](file:///Users/zadarist/Documents/GitHub/DynamicScheduler/src/services/alarmAudio.ts) (Web Audio API).</li>
+<li><strong>System Notification Engine</strong>: [<code>src/services/notifications.ts</code>](file:///Users/zadarist/Documents/GitHub/DynamicScheduler/src/services/notifications.ts) (<code>expo-notifications</code>).</li>
+<li><strong>Foreground Polling &amp; UI</strong>: [<code>src/components/DepartureAlarmCard.tsx</code>](file:///Users/zadarist/Documents/GitHub/DynamicScheduler/src/components/DepartureAlarmCard.tsx), [<code>src/components/AlarmRingingModal.tsx</code>](file:///Users/zadarist/Documents/GitHub/DynamicScheduler/src/components/AlarmRingingModal.tsx), [<code>src/screens/HomeScreen.tsx</code>](file:///Users/zadarist/Documents/GitHub/DynamicScheduler/src/screens/HomeScreen.tsx).</li>
+<div class="spacer"></div>
+<h3>How the Alarm Operates</h3>
+<li><strong>Automatic Scheduling First</strong>: As soon as a trip is calculated, <code>orchestrator.ts</code> computes the exact departure timestamp and automatically schedules an alarm for that moment.</li>
+<li><strong>Dual-Trigger Architecture</strong>:</li>
+<li><strong>Background System Notification</strong>: On Android, schedules a local notification on a dedicated high-priority channel (<code>NOTIFICATION_CHANNELS.DEPARTURE_ALARM</code>) with maximum importance and custom vibration patterns.</li>
+<li><strong>Foreground 1-Second Precision Poller</strong>: An active <code>setInterval</code> evaluates every <span class="math-inline">1,000\text{ms}</span> in <code>HomeScreen.tsx</code>. If the current time reaches or exceeds the calculated departure time, it immediately fires the full-screen ringing modal:</li>
+<pre><code class="language-typescript">
+     if (now &gt;= triggerTime &amp;&amp; !ringingModalVisible &amp;&amp; lastRungAlarmIdRef.current !== activeAlarm.id) {
+       triggerAlarmRing(activeAlarm);
+     }
+</code></pre>
+<li><strong>Harmonic Audio Chimes (Zero-Asset Web Audio API)</strong>: Uses native <code>AudioContext</code>, <code>OscillatorNode</code>, and <code>GainNode</code> to synthesize harmonic melodies on the fly without loading heavy MP3 assets:</li>
+<li><em>Gentle Chime</em> (Sine waves: E5, G#5, B5, E6).</li>
+<li><em>Radar Pulse</em> (Triangle waves: 880Hz <span class="math-inline">\rightarrow</span> 1760Hz double-blips).</li>
+<li><em>Digital Classic</em> (Square waves: arpeggiated wake-up sequence).</li>
+<li><strong>Physical Device Haptic Vibration</strong>: Triggers device motor vibration pulses (<code>Vibration.vibrate([0, 500, 250, 500], true)</code>).</li>
+<li><strong>Interactive Controls</strong>: Users can tweak the alarm forward or backward by <strong><span class="math-inline">\pm 1</span> minute</strong>, manually type hours/minutes, toggle <strong>AM/PM</strong>, or select <strong>Snooze (+5m)</strong> and <strong>&quot;I&#x27;m Leaving&quot;</strong>.</li>
+<div class="spacer"></div>
+<h3>Contribution to the Full Project</h3>
+<li>Transforms passive calculation numbers into an active, audible alert that physically prompts the commuter to step out the door on time.</li>
+<div class="spacer"></div>
+<hr>
+<div class="spacer"></div>
+<h2>Question 5: How We Added the APIs, All Sources &amp; Their Roles</h2>
+<div class="spacer"></div>
+<table>
+<thead><tr><th>API / Data Source</th><th>Provider &amp; Official Source</th><th>Access Protocol &amp; Parameters</th><th>Purpose &amp; Contribution to Project</th></tr></thead><tbody>
+<tr><td><strong>Open-Meteo High-Resolution Weather API</strong></td><td>[Open-Meteo Open Data Initiative](https://open-meteo.com) (Backed by ECMWF ERA5 &amp; NOAA GFS models)</td><td><strong>REST GET</strong> (Public, Zero-Key)&lt;br&gt;<code>GET https://api.open-meteo.com/v1/forecast?latitude={lat}&amp;longitude={lon}&amp;hourly=precipitation_probability,rain,weather_code&amp;timezone=Asia/Dhaka&amp;forecast_days=7</code></td><td>Fetches future hour-by-hour rain probability (%), rainfall intensity (mm/h), and WMO codes up to 7 days ahead for <code>Asia/Dhaka</code>. Powers the waterlogging buffer.</td></tr>
+<tr><td><strong>Bangladesh Meteorological Department (BMD) Climate Baseline</strong></td><td>Bangladesh Meteorological Department, Ministry of Defence (Agargaon, Dhaka)</td><td><strong>Built-in Empirical Dataset</strong>&lt;br&gt;(Based on BMD 30-Year Climatological Normals 1991–2020)</td><td>Identifies Dhaka seasonal climate baselines: Monsoon (Jun–Oct, ~55% rainy days, waterlogging), Pre-Monsoon (Mar–May, Kalbaishakhi squalls), and Dry Winter (Nov–Feb fog).</td></tr>
+<tr><td><strong>Google Routes API v2</strong></td><td>Google Cloud Platform ([Google Maps Platform](https://developers.google.com/maps/documentation/routes))</td><td><strong>REST POST</strong> (API Key header)&lt;br&gt;<code>POST https://routes.googleapis.com/directions/v2:computeRoutes</code>&lt;br&gt;Payload: <code>{ origin, destination, departureTime: ISO_TIMESTAMP }</code></td><td>Evaluates travel duration by passing future departure timestamps, triggering Google&#x27;s multi-year historical day-of-week road telemetry models.</td></tr>
+<tr><td><strong>Google Calendar REST API v3</strong></td><td>Google Workspace APIs</td><td><strong>REST GET</strong> (Bearer token via Google OAuth 2.0)&lt;br&gt;<code>GET https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=...</code></td><td>Ingests the student&#x27;s scheduled classes, exams, and university meetings directly into the dynamic trip queue.</td></tr>
+<tr><td><strong>Google Gemini 2.5 Flash AI API</strong></td><td>Google DeepMind / Google AI Studio</td><td><strong>REST POST</strong> (Gemini API Key)&lt;br&gt;<code>POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent</code></td><td>Performs contextual natural language reasoning, urgency classification, and generates human commute briefings.</td></tr>
+<tr><td><strong>OpenStreetMap &amp; Komoot Photon Geocoder</strong></td><td>OpenStreetMap Foundation &amp; Komoot</td><td><strong>REST GET</strong> (Public, Zero-Key)&lt;br&gt;<code>GET https://photon.komoot.io/api/?q={query}&amp;lat=23.81&amp;lon=90.41&amp;limit=5</code></td><td>Powers live Google Maps-style place autocomplete across all Bangladesh districts without requiring paid billing keys.</td></tr>
+<tr><td><strong>Supabase Postgres Database &amp; Auth</strong></td><td>Supabase Cloud</td><td><strong>REST / WebSocket</strong> (Anon Key)&lt;br&gt;<code>supabase.auth</code> and <code>supabase.from(&#x27;trip_departure_alerts&#x27;)</code></td><td>Manages user authentication sessions and persists calculated commute plans to the cloud database.</td></tr>
+</tbody></table>
+<div class="spacer"></div>
+<hr>
+<div class="spacer"></div>
+<h2>Question 6: Full Explanation of How the Calculator Calculates</h2>
+<div class="spacer"></div>
+<p>The core departure engine resides in [<code>src/services/orchestrator.ts</code>](file:///Users/zadarist/Documents/GitHub/DynamicScheduler/src/services/orchestrator.ts). It executes a <strong>deterministic backward-scheduling algorithm</strong>:</p>
+<div class="spacer"></div>
+<pre><code class="language-mermaid">
+flowchart TD
+    TargetArrival[&quot;1. Target Arrival Time (T_arrival, e.g. Sunday 8:00 AM)&quot;]
+    
+    subgraph StepA[&quot;Step A: Predictive Transit Time&quot;]
+        Dist[&quot;Road Distance = Haversine × 1.38 (Dhaka Detour)&quot;]
+        BaseSpeed[&quot;Free-Flow Duration = Distance / 30 km/h&quot;]
+        RushModel[&quot;Dhaka Workweek Profile (Sun-Thu 7:30-10:30 AM = 1.65x delay)&quot;]
+        TransitTime[&quot;T_transit = 41 minutes&quot;]
+        Dist --&gt; BaseSpeed --&gt; RushModel --&gt; TransitTime
+    end
+
+    subgraph StepB[&quot;Step B: Environmental Weather Penalty&quot;]
+        RainForecast[&quot;Open-Meteo Hourly Forecast: 3.2 mm/h Rain (65% prob)&quot;]
+        WaterlogCalc[&quot;Dhaka Waterlogging Penalty Function: Rain &gt; 3mm/h&quot;]
+        RainBuffer[&quot;Buffer_rain = +20 minutes&quot;]
+        RainForecast --&gt; WaterlogCalc --&gt; RainBuffer
+    end
+
+    subgraph StepC[&quot;Step C: Human Preparation Buffer&quot;]
+        Cushion[&quot;Safety Cushion Buffer (Parking &amp; Walking)&quot;]
+        CushionBuffer[&quot;Buffer_cushion = +10 minutes&quot;]
+        Cushion --&gt; CushionBuffer
+    end
+
+    TargetArrival --&gt; StepA
+    TargetArrival --&gt; StepB
+    TargetArrival --&gt; StepC
+
+    TransitTime &amp; RainBuffer &amp; CushionBuffer --&gt; SumLead[&quot;Total Lead Minutes = 41m + 20m + 10m = 71 minutes&quot;]
+    SumLead --&gt; FinalCalc[&quot;Recommended Departure = 8:00 AM - 71m = 6:49 AM&quot;]
+    FinalCalc --&gt; AlarmOutput[&quot;Automated Alarm Triggers at exactly 6:49 AM&quot;]
+</code></pre>
+<div class="spacer"></div>
+<h3>The Step-by-Step Mathematical Equations</h3>
+<div class="spacer"></div>
+<h4>1. Destination Distance &amp; Detour Factor (<span class="math-inline">D_{\text{road}}</span>)</h4>
+<p>Direct line-of-sight distance is calculated using the Haversine equation:</p>
+<p><div class="math-block">\Delta\sigma = 2 \arcsin \left( \sqrt{\sin^2\left(\frac{\Delta\phi}{2}\right) + \cos\phi_1\cos\phi_2\sin^2\left(\frac{\Delta\lambda}{2}\right)} \right), \quad D_{\text{Haversine}} = R \cdot \Delta\sigma</div></p>
+<p>Because Dhaka&#x27;s street network lacks a grid system and requires extensive flyover detours and U-turns, we apply Dhaka&#x27;s empirical detour multiplier (<span class="math-inline">1.38\times</span>):</p>
+<p><div class="math-block">D_{\text{road}} = \max\left(2.2\text{ km}, \; D_{\text{Haversine}} \times 1.38\right)</div></p>
+<div class="spacer"></div>
+<h4>2. Free-Flow Duration (<span class="math-inline">T_{\text{free\_flow}}</span>)</h4>
+<p>Assuming an optimal city free-flow speed (<span class="math-inline">v_{\text{base}} \approx 30\text{ km/h}</span>):</p>
+<p><div class="math-block">T_{\text{free\_flow}} = \max\left(6\text{ min}, \; \frac{D_{\text{road}}}{30\text{ km/h}} \times 60\right)</div></p>
+<div class="spacer"></div>
+<h4>3. Predictive Traffic Duration (<span class="math-inline">T_{\text{transit}}</span>)</h4>
+<p>Evaluates the day of the week and hour:</p>
+<p><div class="math-block">T_{\text{transit}} = T_{\text{free\_flow}} \times \text{CongestionRatio}_{\text{Dhaka}}(\text{Day}, \text{Hour})</div></p>
+<li><strong>Sunday – Thursday Morning Rush (7:30–10:30 AM)</strong>: <span class="math-inline">\text{CongestionRatio} = \mathbf{1.65}</span></li>
+<li><strong>Sunday – Thursday Evening Rush (4:30–8:30 PM)</strong>: <span class="math-inline">\text{CongestionRatio} = \mathbf{1.70}</span></li>
+<li><strong>Friday Juma Prayer Flow (1:00–3:00 PM)</strong>: <span class="math-inline">\text{CongestionRatio} = \mathbf{1.25}</span></li>
+<div class="spacer"></div>
+<h4>4. Dhaka Road Waterlogging Rain Buffer (<span class="math-inline">\text{Buffer}_{\text{rain}}</span>)</h4>
+<p>Converts forecasted precipitation intensity (<span class="math-inline">I_{\text{rain}}</span> in mm/h) into physical waterlogging delay minutes:</p>
+<p><span class="math-inline"></span>\text{Buffer}_{\text{rain}} =</p>
+<p>\begin{cases}</p>
+<p>20\text{ minutes}, &amp; \text{if } I_{\text{rain}} &gt; 3.0\text{ mm/h (Severe storm / road waterlogging)} \\</p>
+<p>15\text{ minutes}, &amp; \text{if } I_{\text{rain}} &gt; 1.0\text{ mm/h (Moderate steady rain)} \\</p>
+<p>10\text{ minutes}, &amp; \text{if } I_{\text{rain}} &gt; 0.1\text{ mm/h or } P_{\text{rain}} \ge 40\% \text{ (Passing showers)} \\</p>
+<p>0\text{ minutes}, &amp; \text{otherwise (Dry road conditions)}</p>
+<p>\end{cases}<span class="math-inline"></span></p>
+<div class="spacer"></div>
+<h4>5. Master Departure Time Equation</h4>
+<p><div class="math-block">\text{Total Lead Minutes} = T_{\text{transit}} + \text{Buffer}_{\text{rain}} + \text{Buffer}_{\text{cushion}} \quad (\text{Buffer}_{\text{cushion}} = 10\text{ min default})</div></p>
+<div class="spacer"></div>
+<p><div class="math-block">T_{\text{departure}} = T_{\text{arrival}} - \text{Total Lead Minutes}</div></p>
+<div class="spacer"></div>
+<p><div class="math-block">T_{\text{alarm}} = T_{\text{departure}} - \text{UserPreparationOffset}</div></p>
+<div class="spacer"></div>
+<hr>
+<div class="spacer"></div>
+<h2>Question 7: How We Are Utilizing All the Variables</h2>
+<div class="spacer"></div>
+<table>
+<thead><tr><th>Variable Name</th><th>Symbol</th><th>Data Type</th><th>Extracted From</th><th>Mathematical Role in Calculator</th><th>Real-World Commute Impact</th></tr></thead><tbody>
+<tr><td><strong>Origin Coordinates</strong></td><td><span class="math-inline">(x_0, y_0)</span></td><td>Float Pair</td><td>Phone GPS (<code>expo-location</code>)</td><td>Starting point for Haversine distance and Google Routes origin query.</td><td>Ensures calculation adapts if the student is at home, in a library, or at a café.</td></tr>
+<tr><td><strong>Destination Coordinates</strong></td><td><span class="math-inline">(x_1, y_1)</span></td><td>Float Pair</td><td>Autocomplete / Landmark Geocoder (<code>places.ts</code>)</td><td>Terminal point for distance and routing.</td><td>Accurately targets campus gates (e.g. NSU Bashundhara vs AIUB Kuratoli).</td></tr>
+<tr><td><strong>Target Arrival Time</strong></td><td><span class="math-inline">T_{\text{arrival}}</span></td><td>ISO Date</td><td>Google Calendar Event start / Trip Planner input</td><td>Base deadline from which all lead time minutes are subtracted backwards.</td><td>Defines the immutable arrival deadline (e.g. 8:00 AM class start).</td></tr>
+<tr><td><strong>Target Day of Week</strong></td><td><span class="math-inline">\text{Day}</span></td><td>Integer (0–6)</td><td>Extracted from <span class="math-inline">T_{\text{arrival}}</span> (<code>date.getDay()</code>)</td><td>Dictates whether to apply Bangladesh workweek (Sun–Thu) or weekend (Fri/Sat) profiles.</td><td>Prevents treating Sunday morning as a quiet Western weekend.</td></tr>
+<tr><td><strong>Target Hour Window</strong></td><td><span class="math-inline">\text{Hour}</span></td><td>Float (0–23.9)</td><td>Extracted from <span class="math-inline">T_{\text{arrival}}</span> (<code>hour + min/60</code>)</td><td>Selects the active rush hour multiplier (<span class="math-inline">\text{CongestionRatio}</span>).</td><td>Scales travel time higher during 7:30–10:30 AM and 4:30–8:30 PM peaks.</td></tr>
+<tr><td><strong>Rain Intensity</strong></td><td><span class="math-inline">I_{\text{rain}}</span></td><td>Float (mm/h)</td><td>Open-Meteo Hourly Forecast API</td><td>Directly determines the waterlogging penalty (<span class="math-inline">0\text{m}, 10\text{m}, 15\text{m}, \text{or } 20\text{m}</span>).</td><td>Prevents commuter stranding caused by submerged roads in Dhaka.</td></tr>
+<tr><td><strong>Precipitation Probability</strong></td><td><span class="math-inline">P_{\text{rain}}</span></td><td>Integer (0–100%)</td><td>Open-Meteo Hourly Forecast API</td><td>Secondary trigger for rain buffer if intensity is low but likelihood is high (<span class="math-inline">\ge 40\%</span>).</td><td>Accounts for passing squalls that slow rickshaw and bus transit.</td></tr>
+<tr><td><strong>Climate Month</strong></td><td><span class="math-inline">\text{Month}</span></td><td>Integer (0–11)</td><td>Extracted from <span class="math-inline">T_{\text{arrival}}</span> (<code>date.getMonth()</code>)</td><td>Selects BMD historical baseline (Monsoon, Kalbaishakhi, or Dry Winter).</td><td>Provides seasonal context and risk assessment for Gemini AI briefings.</td></tr>
+<tr><td><strong>Safety Cushion</strong></td><td><span class="math-inline">\text{Buffer}_{\text{cushion}}</span></td><td>Integer (min)</td><td>User Settings (<code>AsyncStorage</code>, default: 10m)</td><td>Added directly to total lead time.</td><td>Covers walking from the car/rickshaw to the classroom, parking, and elevator wait.</td></tr>
+<tr><td><strong>Alarm Offset</strong></td><td><span class="math-inline">\text{Offset}</span></td><td>Integer (min)</td><td>User Alarm card stepper (<span class="math-inline">0, 5, 10\dots</span>)</td><td>Subtracted from departure time: <span class="math-inline">T_{\text{alarm}} = T_{\text{departure}} - \text{Offset}</span>.</td><td>Gives the commuter advance notice to put on shoes, grab their backpack, and lock up.</td></tr>
+</tbody></table>
+<div class="spacer"></div>
+<hr>
+<div class="spacer"></div>
+<h3>Academic Presentation Summary</h3>
+<div class="spacer"></div>
+<p>If presenting this to your professors, you can conclude:</p>
+<div class="spacer"></div>
+<blockquote><em>&quot;DynamicScheduler moves beyond simplistic reactive alerting by formulating commute scheduling as an applied optimization problem. By linking Google OAuth identity and phone GPS with forward-looking Numerical Weather Prediction (Open-Meteo) and day-of-week historical traffic models calibrated to Bangladesh&#x27;s Sunday–Thursday calendar, our system accurately predicts multi-day transit requirements and automatically dispatches precision alarms—ensuring students and commuters arrive punctually despite Dhaka&#x27;s challenging urban infrastructure.&quot;</em></blockquote>
+</body>
+</html>

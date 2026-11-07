@@ -7,10 +7,11 @@ import { theme } from '../config/theme';
 interface HeaderProps {
   user: UserProfile;
   onOpenSettings: () => void;
+  onOpenVoiceAssistant?: () => void;
   onLogout: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ user, onOpenSettings, onLogout }) => {
+export const Header: React.FC<HeaderProps> = ({ user, onOpenSettings, onOpenVoiceAssistant, onLogout }) => {
   return (
     <View style={styles.container}>
       <View style={styles.left}>
@@ -30,6 +31,17 @@ export const Header: React.FC<HeaderProps> = ({ user, onOpenSettings, onLogout }
       </View>
 
       <View style={styles.actions}>
+        {onOpenVoiceAssistant && (
+          <TouchableOpacity
+            style={[styles.iconButton, styles.voiceButton]}
+            onPress={onOpenVoiceAssistant}
+            activeOpacity={0.7}
+            accessibilityLabel="AI Voice Commute Assistant"
+          >
+            <Ionicons name="mic" size={17} color={theme.colors.primary} />
+          </TouchableOpacity>
+        )}
+
         <TouchableOpacity style={styles.iconButton} onPress={onOpenSettings} activeOpacity={0.7}>
           <Ionicons name="settings-outline" size={17} color={theme.colors.textSecondary} />
         </TouchableOpacity>
@@ -109,6 +121,10 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.border,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  voiceButton: {
+    backgroundColor: theme.colors.primaryLight,
+    borderColor: theme.colors.primaryBorder,
   },
   logoutButton: {
     backgroundColor: theme.colors.dangerLight,

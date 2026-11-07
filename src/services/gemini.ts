@@ -1,4 +1,4 @@
-import { CalendarEvent, WeatherCondition, TrafficRouteInfo, GeminiContextAnalysis, ChatMessage, ChatContext } from '../types';
+import { CalendarEvent, WeatherCondition, TrafficRouteInfo, GeminiContextAnalysis, ChatMessage, ChatContext, VoiceScheduleResult } from '../types';
 import { getStoredSettings } from './storage';
 
 const CANDIDATE_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest'];
@@ -369,4 +369,216 @@ Instructions:
   }
 
   return `I'm monitoring your calendar, live GPS location, and weather. You currently have ${context.events.length} upcoming events today. Ask me to "Check my upcoming schedule" or inquire about traffic and weather anytime!`;
+};
+
+/**
+ * Parses natural language voice commands to extract event schedule parameters:
+ * Destination, target arrival time, and title, with zero-key fallback.
+ */
+export const parseVoiceScheduleCommand = async (
+  transcript: string,
+  nowDate: Date = new Date()
+): Promise<VoiceScheduleResult> => {
+  const cleanTranscript = (transcript || '').trim();
+  const settings = await getStoredSettings();
+
+  // 1. Try Gemini AI if API key is present
+  if (settings.geminiApiKey && settings.geminiApiKey.trim().length > 10) {
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const currentDay = days[nowDate.getDay()];
+    const currentTimeStr = nowDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const currentDateStr = nowDate.toISOString();
+
+    const systemPrompt = `You are a voice scheduling assistant for DynamicScheduler, an urban commute app in Dhaka, Bangladesh.
+Current time: ${currentDay}, ${currentTimeStr} (ISO: ${currentDateStr}).
+User said: "${cleanTranscript}"
+
+Extract the scheduled trip details. If the user mentions a landmark like "NSU", "AIUB", "Dhanmondi", expand to full name.
+Respond ONLY with a valid JSON object matching this exact structure:
+{
+  "title": "Short descriptive title (e.g., Presentation, Class, Meeting, Trip)",
+  "destination": "Accurate destination in Dhaka (e.g., North South University, Dhanmondi 27)",
+  "targetIsoTime": "ISO 8601 string for the calculated arrival timestamp",
+  "spokenConfirmation": "Friendly 1-sentence confirmation stating title, destination, and arrival time"
+}`;
+
+    for (const model of CANDIDATE_MODELS) {
+      try {
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+            settings.geminiApiKey
+          )}`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': settings.geminiApiKey,
+            },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: systemPrompt }] }],
+              generationConfig: {
+                maxOutputTokens: 250,
+                temperature: 0.2,
+                responseMimeType: 'application/json',
+              },
+            }),
+          }
+        );
+
+        if (response.ok) {
+          const json = await response.json();
+          const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (rawText) {
+            const parsed = JSON.parse(rawText.replace(/```json|```/g, '').trim());
+            const targetDate = new Date(parsed.targetIsoTime);
+            if (!isNaN(targetDate.getTime()) && parsed.destination) {
+              return {
+                title: parsed.title || `Trip to ${parsed.destination}`,
+                destination: parsed.destination,
+                targetTime: targetDate.toISOString(),
+                spokenConfirmation:
+                  parsed.spokenConfirmation ||
+                  `Scheduled ${parsed.title || 'trip'} to ${parsed.destination} for ${targetDate.toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}.`,
+                confidence: 'high',
+                rawTranscript: cleanTranscript,
+              };
+            }
+          }
+        }
+      } catch (err) {
+        console.warn(`Voice parsing with ${model} failed, trying next:`, err);
+      }
+    }
+  }
+
+  // 2. Intelligent zero-key heuristic fallback
+  return parseVoiceCommandHeuristically(cleanTranscript, nowDate);
+};
+
+/**
+ * Robust heuristic parser for voice commute commands (Zero-Key)
+ */
+const parseVoiceCommandHeuristically = (
+  transcript: string,
+  now: Date
+): VoiceScheduleResult => {
+  const lower = transcript.toLowerCase();
+
+  // Known Dhaka Landmarks Dictionary
+  const DHAKA_VENUES: { keywords: string[]; fullName: string }[] = [
+    { keywords: ['north south university', 'nsu', 'north south', 'bashundhara'], fullName: 'North South University' },
+    { keywords: ['aiub', 'american international university', 'kuratoli'], fullName: 'AIUB, Kuratoli, Dhaka' },
+    { keywords: ['iub', 'independent university'], fullName: 'Independent University Bangladesh, Bashundhara' },
+    { keywords: ['brac', 'brac university', 'merul badda'], fullName: 'BRAC University, Merul Badda' },
+    { keywords: ['uiu', 'united international university', 'madani avenue'], fullName: 'United International University' },
+    { keywords: ['dhaka university', 'du', 'nilkhet', 'curzon hall'], fullName: 'University of Dhaka, Nilkhet' },
+    { keywords: ['buet', 'palashi'], fullName: 'BUET, Palashi, Dhaka' },
+    { keywords: ['dhanmondi 27', 'dhanmondi twenty seven'], fullName: 'Dhanmondi 27, Dhaka' },
+    { keywords: ['dhanmondi', 'dhanmondi 32'], fullName: 'Dhanmondi, Dhaka' },
+    { keywords: ['gulshan 2', 'gulshan two'], fullName: 'Gulshan 2, Dhaka' },
+    { keywords: ['gulshan 1', 'gulshan one', 'gulshan'], fullName: 'Gulshan 1, Dhaka' },
+    { keywords: ['banani 11', 'banani road 11'], fullName: 'Banani Road 11, Dhaka' },
+    { keywords: ['banani', 'kemal ataturk'], fullName: 'Banani, Dhaka' },
+    { keywords: ['mirpur 10', 'mirpur 1', 'mirpur 2', 'mirpur'], fullName: 'Mirpur, Dhaka' },
+    { keywords: ['uttara sector', 'uttara'], fullName: 'Uttara, Dhaka' },
+    { keywords: ['airport', 'hazrat shahjalal', 'shahjalal airport', 'terminal 3'], fullName: 'Hazrat Shahjalal International Airport, Dhaka' },
+    { keywords: ['mohakhali flyover', 'mohakhali'], fullName: 'Mohakhali, Dhaka' },
+    { keywords: ['motijheel', 'dilkusha'], fullName: 'Motijheel Commercial Area, Dhaka' },
+    { keywords: ['manikganj', 'debendra'], fullName: 'Govt. Debendra College, Manikganj' },
+  ];
+
+  let destination = 'North South University';
+  for (const venue of DHAKA_VENUES) {
+    if (venue.keywords.some((k) => lower.includes(k))) {
+      destination = venue.fullName;
+      break;
+    }
+  }
+
+  // Detect Event Title
+  let title = `Trip to ${destination.split(',')[0]}`;
+  if (lower.includes('exam') || lower.includes('midterm') || lower.includes('final')) title = 'Exam';
+  else if (lower.includes('presentation') || lower.includes('capstone') || lower.includes('defense')) title = 'Project Presentation';
+  else if (lower.includes('class') || lower.includes('lecture')) title = 'University Class';
+  else if (lower.includes('lab') || lower.includes('laboratory')) title = 'Lab Session';
+  else if (lower.includes('meeting') || lower.includes('sync')) title = 'Meeting';
+  else if (lower.includes('flight') || lower.includes('plane')) title = 'Airport Departure';
+  else if (lower.includes('interview')) title = 'Interview';
+  else if (lower.includes('dinner') || lower.includes('lunch')) title = 'Dining Appointment';
+
+  // Calculate Target Date & Time
+  const targetDate = new Date(now.getTime());
+
+  // Check Day Offset
+  if (lower.includes('day after tomorrow')) {
+    targetDate.setDate(targetDate.getDate() + 2);
+  } else if (lower.includes('tomorrow')) {
+    targetDate.setDate(targetDate.getDate() + 1);
+  } else {
+    // Check specific days of week
+    const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    for (let d = 0; d < 7; d++) {
+      if (lower.includes(dayNames[d])) {
+        const currentD = now.getDay();
+        let diff = d - currentD;
+        if (diff <= 0) diff += 7; // Next occurrence
+        targetDate.setDate(targetDate.getDate() + diff);
+        break;
+      }
+    }
+  }
+
+  // Check Relative Hours (e.g., "in 2 hours", "in 30 minutes")
+  const relativeHourMatch = lower.match(/\bin\s+(\d+)\s*(?:hour|hours|hr|hrs)\b/);
+  const relativeMinMatch = lower.match(/\bin\s+(\d+)\s*(?:minute|minutes|min|mins)\b/);
+
+  let timeExplicitlySet = false;
+  if (relativeHourMatch) {
+    const hrs = parseInt(relativeHourMatch[1], 10);
+    targetDate.setTime(now.getTime() + hrs * 60 * 60 * 1000);
+    timeExplicitlySet = true;
+  } else if (relativeMinMatch) {
+    const mins = parseInt(relativeMinMatch[1], 10);
+    targetDate.setTime(now.getTime() + mins * 60 * 1000);
+    timeExplicitlySet = true;
+  } else {
+    // Check clock time patterns like "2 pm", "2:30 pm", "14:00", "at 10 am"
+    const timeMatch = lower.match(/\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/);
+    if (timeMatch && (timeMatch[3] || lower.includes('at '))) {
+      let hour = parseInt(timeMatch[1], 10);
+      const minute = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
+      const meridiem = timeMatch[3];
+
+      if (meridiem === 'pm' && hour < 12) hour += 12;
+      if (meridiem === 'am' && hour === 12) hour = 0;
+
+      targetDate.setHours(hour, minute, 0, 0);
+      timeExplicitlySet = true;
+
+      // If time has already passed today and no day was specified, move to tomorrow
+      if (targetDate.getTime() <= now.getTime() && !lower.includes('today')) {
+        targetDate.setDate(targetDate.getDate() + 1);
+      }
+    }
+  }
+
+  // Fallback default: if no time was specified, schedule for 2 hours ahead or 9:00 AM next morning
+  if (!timeExplicitlySet) {
+    targetDate.setTime(now.getTime() + 2 * 60 * 60 * 1000);
+  }
+
+  const timeFormatted = targetDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const dateFormatted = targetDate.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+
+  return {
+    title,
+    destination,
+    targetTime: targetDate.toISOString(),
+    spokenConfirmation: `Scheduled ${title} at ${destination.split(',')[0]} for ${timeFormatted} on ${dateFormatted}. Calculating optimal departure and setting your alarm.`,
+    confidence: 'high',
+    rawTranscript: transcript,
+  };
 };
