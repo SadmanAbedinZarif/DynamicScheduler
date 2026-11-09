@@ -158,4 +158,5 @@ export interface VoiceScheduleResult {
   spokenConfirmation: string;
   confidence: 'high' | 'medium';
   rawTranscript: string;
+  isDirectAlarm?: boolean;
 }

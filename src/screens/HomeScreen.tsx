@@ -201,7 +201,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
 
   // 6. Calculate Custom Trip Departure Plan
   const handleCalculateTrip = useCallback(
-    async (targetDestination?: string, targetTime?: Date, currentCoords?: Coordinates | null) => {
+    async (
+      targetDestination?: string,
+      targetTime?: Date,
+      currentCoords?: Coordinates | null,
+      customTitle?: string
+    ) => {
       const activeCoords = currentCoords || location || (await loadLocation());
       const dest = (targetDestination || destination).trim();
       const arrival = targetTime || arrivalTime;
@@ -212,7 +217,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
       try {
         const tripEvent: CalendarEvent = {
           id: `trip-${Date.now()}`,
-          title: `Trip to ${dest}`,
+          title: customTitle || `Trip to ${dest}`,
           start: arrival.toISOString(),
           end: new Date(arrival.getTime() + 60 * 60 * 1000).toISOString(),
           location: dest,
@@ -238,27 +243,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
     setArrivalTime(target);
     await handleCalculateTrip(destination, target);
   }, [destination, tripPlan, departurePlan, handleCalculateTrip]);
-
-  const handleVoiceScheduleTrip = useCallback(
-    async (newDest: string, newTargetTime: Date, title?: string) => {
-      setDestination(newDest);
-      setArrivalTime(newTargetTime);
-
-      const newEvent: CalendarEvent = {
-        id: `voice-${Date.now()}`,
-        title: title || `Trip to ${newDest.split(',')[0]}`,
-        start: newTargetTime.toISOString(),
-        end: new Date(newTargetTime.getTime() + 60 * 60 * 1000).toISOString(),
-        location: newDest,
-      };
-
-      setEvents((prev) => [newEvent, ...prev.filter((e) => e.id !== newEvent.id)]);
-      setSelectedEvent(newEvent);
-
-      await handleCalculateTrip(newDest, newTargetTime);
-    },
-    [handleCalculateTrip]
-  );
 
   // Initial Boot Flow
   useEffect(() => {
@@ -356,47 +340,83 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
     }
   };
 
-  const handleQuickAddAlarm = async (targetDate: Date) => {
-    try {
-      const currentRingtoneId = await getStoredRingtoneId();
-      const tone = AVAILABLE_RINGTONES.find((r) => r.id === currentRingtoneId) || AVAILABLE_RINGTONES[0];
+  const handleQuickAddAlarm = useCallback(
+    async (targetDate: Date, customTitle?: string) => {
+      try {
+        const currentRingtoneId = await getStoredRingtoneId();
+        const tone = AVAILABLE_RINGTONES.find((r) => r.id === currentRingtoneId) || AVAILABLE_RINGTONES[0];
 
-      if (activeAlarm?.scheduledNotificationId) {
-        await cancelAlarmNotification(activeAlarm.scheduledNotificationId);
+        if (activeAlarm?.scheduledNotificationId) {
+          await cancelAlarmNotification(activeAlarm.scheduledNotificationId);
+        }
+
+        // Target Date adjustments: If time passed by more than 1 min, schedule for tomorrow
+        const adjustedTarget = new Date(targetDate.getTime());
+        if (adjustedTarget.getTime() <= Date.now() - 60000) {
+          adjustedTarget.setDate(adjustedTarget.getDate() + 1);
+        }
+
+        const finalTarget = adjustedTarget.getTime() <= Date.now()
+          ? new Date(Date.now() + 1500)
+          : adjustedTarget;
+
+        const newAlarm: DepartureAlarm = {
+          id: `alarm-${Date.now()}`,
+          title: customTitle || (destination ? `Trip to ${destination}` : 'Scheduled Alarm'),
+          destination: destination || 'Scheduled Destination',
+          eventStartTime: adjustedTarget.toISOString(),
+          departureTime: adjustedTarget.toISOString(),
+          alarmTriggerTime: finalTarget.toISOString(),
+          offsetMinutes: 0,
+          ringtoneId: tone.id,
+          ringtoneName: tone.name,
+          isEnabled: true,
+          isManual: true,
+          createdAt: new Date().toISOString(),
+        };
+
+        lastRungAlarmIdRef.current = null;
+
+        const notificationId = await scheduleAlarmNotification(newAlarm);
+        if (notificationId) {
+          newAlarm.scheduledNotificationId = notificationId;
+        }
+
+        setActiveAlarm(newAlarm);
+        await saveStoredAlarm(newAlarm);
+      } catch (err) {
+        console.warn('Manual alarm scheduling warning:', err);
       }
+    },
+    [activeAlarm, destination]
+  );
 
-      // If chosen time has already arrived, ring in 1.5 seconds so user is alerted
-      const finalTarget = targetDate.getTime() <= Date.now()
-        ? new Date(Date.now() + 1500)
-        : targetDate;
+  const handleVoiceScheduleTrip = useCallback(
+    async (newDest: string, newTargetTime: Date, title?: string, isDirectAlarm?: boolean) => {
+      if (isDirectAlarm) {
+        // Direct Alarm: Set alarm directly to this exact target time
+        await handleQuickAddAlarm(newTargetTime, title);
+      } else {
+        // Commute Trip: Calculate route, weather, traffic, and set departure alarm
+        setDestination(newDest);
+        setArrivalTime(newTargetTime);
 
-      const newAlarm: DepartureAlarm = {
-        id: `alarm-${Date.now()}`,
-        title: destination ? `Trip to ${destination}` : 'Scheduled Alarm',
-        destination: destination || 'Scheduled Destination',
-        eventStartTime: targetDate.toISOString(),
-        departureTime: targetDate.toISOString(),
-        alarmTriggerTime: finalTarget.toISOString(),
-        offsetMinutes: 0,
-        ringtoneId: tone.id,
-        ringtoneName: tone.name,
-        isEnabled: true,
-        createdAt: new Date().toISOString(),
-      };
+        const newEvent: CalendarEvent = {
+          id: `voice-${Date.now()}`,
+          title: title || `Trip to ${newDest.split(',')[0]}`,
+          start: newTargetTime.toISOString(),
+          end: new Date(newTargetTime.getTime() + 60 * 60 * 1000).toISOString(),
+          location: newDest,
+        };
 
-      lastRungAlarmIdRef.current = null;
+        setEvents((prev) => [newEvent, ...prev.filter((e) => e.id !== newEvent.id)]);
+        setSelectedEvent(newEvent);
 
-      const notificationId = await scheduleAlarmNotification(newAlarm);
-      if (notificationId) {
-        newAlarm.scheduledNotificationId = notificationId;
+        await handleCalculateTrip(newDest, newTargetTime, undefined, title);
       }
-
-      setActiveAlarm(newAlarm);
-      await saveStoredAlarm(newAlarm);
-    } catch (err) {
-      console.warn('Manual alarm scheduling warning:', err);
-    }
-  };
+    },
+    [handleCalculateTrip, handleQuickAddAlarm]
+  );
 
   const handleTweakAlarmTime = async (newIsoTime: string, isManual: boolean = true) => {
     if (!activeAlarm) return;

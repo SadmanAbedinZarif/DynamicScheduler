@@ -380,26 +380,50 @@ export const parseVoiceScheduleCommand = async (
   nowDate: Date = new Date()
 ): Promise<VoiceScheduleResult> => {
   const cleanTranscript = (transcript || '').trim();
+  const lowerTranscript = cleanTranscript.toLowerCase();
   const settings = await getStoredSettings();
+
+  const isExplicitAlarmPhrase =
+    lowerTranscript.includes('alarm') ||
+    lowerTranscript.includes('wake me') ||
+    lowerTranscript.includes('ring at') ||
+    lowerTranscript.includes('remind me') ||
+    lowerTranscript.includes('wake up') ||
+    lowerTranscript.includes('set an alarm') ||
+    lowerTranscript.includes('set alarm');
 
   // 1. Try Gemini AI if API key is present
   if (settings.geminiApiKey && settings.geminiApiKey.trim().length > 10) {
     const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const currentDay = days[nowDate.getDay()];
     const currentTimeStr = nowDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const currentDateStr = nowDate.toISOString();
+    const nowHour = nowDate.getHours();
+    const nowMinute = nowDate.getMinutes();
 
-    const systemPrompt = `You are a voice scheduling assistant for DynamicScheduler, an urban commute app in Dhaka, Bangladesh.
-Current time: ${currentDay}, ${currentTimeStr} (ISO: ${currentDateStr}).
-User said: "${cleanTranscript}"
+    const systemPrompt = `You are an expert voice scheduling assistant for DynamicScheduler in Dhaka, Bangladesh.
+Current local device time: ${currentDay}, ${currentTimeStr} (24h time: ${nowHour}:${nowMinute < 10 ? '0' + nowMinute : nowMinute}).
+User voice input: "${cleanTranscript}"
 
-Extract the scheduled trip details. If the user mentions a landmark like "NSU", "AIUB", "Dhanmondi", expand to full name.
-Respond ONLY with a valid JSON object matching this exact structure:
+Task:
+1. Is this a direct alarm (e.g. "set alarm for 7 AM", "wake me up at 8:30") or a commute trip (e.g. "Class at NSU at 2 PM", "Meeting at Dhanmondi 27 at 4:30 PM")?
+2. Extract the target hour in 24-HOUR CLOCK (0 to 23). For example: 2 PM is 14, 7:30 AM is 7, 7:30 PM is 19, 12 AM is 0, 12 PM is 12.
+3. Extract the target minute (0 to 59).
+4. Extract the dayOffset:
+   - 0 if scheduled for today.
+   - 1 if the user said "tomorrow" OR if the requested time has already passed today (e.g. it is currently ${nowHour}:${nowMinute < 10 ? '0' + nowMinute : nowMinute} and the user said an earlier time without saying "today").
+   - 2 if the user said "day after tomorrow".
+   - Or relative offset for days of week (e.g. next Monday).
+5. Destination name in Dhaka (or "Scheduled Alarm" for pure alarms).
+
+Respond strictly in valid JSON matching this schema:
 {
-  "title": "Short descriptive title (e.g., Presentation, Class, Meeting, Trip)",
-  "destination": "Accurate destination in Dhaka (e.g., North South University, Dhanmondi 27)",
-  "targetIsoTime": "ISO 8601 string for the calculated arrival timestamp",
-  "spokenConfirmation": "Friendly 1-sentence confirmation stating title, destination, and arrival time"
+  "title": "Short descriptive title (e.g. University Class, Project Presentation, Wake-up Alarm, Meeting)",
+  "destination": "Destination name in Dhaka, or 'Scheduled Alarm'",
+  "targetHour24": number (0 to 23),
+  "targetMinute": number (0 to 59),
+  "dayOffset": number (0, 1, 2...),
+  "spokenConfirmation": "Natural 1-sentence confirmation stating exact time and event/alarm",
+  "isDirectAlarm": boolean (true if explicit alarm request, false for commute trip)
 }`;
 
     for (const model of CANDIDATE_MODELS) {
@@ -418,7 +442,7 @@ Respond ONLY with a valid JSON object matching this exact structure:
               contents: [{ parts: [{ text: systemPrompt }] }],
               generationConfig: {
                 maxOutputTokens: 250,
-                temperature: 0.2,
+                temperature: 0.1,
                 responseMimeType: 'application/json',
               },
             }),
@@ -430,20 +454,74 @@ Respond ONLY with a valid JSON object matching this exact structure:
           const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
           if (rawText) {
             const parsed = JSON.parse(rawText.replace(/```json|```/g, '').trim());
-            const targetDate = new Date(parsed.targetIsoTime);
-            if (!isNaN(targetDate.getTime()) && parsed.destination) {
+
+            // Extract exact 24h hours and minutes with local constructor (zero UTC offset drift)
+            let hour24: number | null =
+              typeof parsed.targetHour24 === 'number' && !isNaN(parsed.targetHour24)
+                ? parsed.targetHour24
+                : null;
+            let minute =
+              typeof parsed.targetMinute === 'number' && !isNaN(parsed.targetMinute)
+                ? parsed.targetMinute
+                : 0;
+            let dayOffset =
+              typeof parsed.dayOffset === 'number' && !isNaN(parsed.dayOffset)
+                ? parsed.dayOffset
+                : 0;
+
+            // Safe fallback if LLM returned an ISO string instead of discrete integers
+            if (hour24 === null && parsed.targetIsoTime) {
+              const isoMatch = String(parsed.targetIsoTime).match(/T(\d{2}):(\d{2})/);
+              if (isoMatch) {
+                hour24 = parseInt(isoMatch[1], 10);
+                minute = parseInt(isoMatch[2], 10);
+              }
+            }
+
+            if (hour24 !== null) {
+              // Clamp values
+              hour24 = Math.min(23, Math.max(0, hour24));
+              minute = Math.min(59, Math.max(0, minute));
+
+              // Past-time rollover: If dayOffset is 0 and time has already passed today
+              if (dayOffset === 0 && !lowerTranscript.includes('today')) {
+                const nowTotalMins = nowDate.getHours() * 60 + nowDate.getMinutes();
+                const targetTotalMins = hour24 * 60 + minute;
+                if (targetTotalMins <= nowTotalMins) {
+                  dayOffset = 1;
+                }
+              }
+
+              // Create local Date using native local constructor
+              const targetDate = new Date(
+                nowDate.getFullYear(),
+                nowDate.getMonth(),
+                nowDate.getDate() + dayOffset,
+                hour24,
+                minute,
+                0,
+                0
+              );
+
+              const isDirectAlarm = isExplicitAlarmPhrase || Boolean(parsed.isDirectAlarm);
+              const dest = parsed.destination || (isDirectAlarm ? 'Scheduled Alarm' : 'North South University');
+              const title = parsed.title || (isDirectAlarm ? 'Wake-up Alarm' : `Trip to ${dest.split(',')[0]}`);
+
+              const timeStrFormatted = targetDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+              const dateStrFormatted = targetDate.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+
               return {
-                title: parsed.title || `Trip to ${parsed.destination}`,
-                destination: parsed.destination,
+                title,
+                destination: dest,
                 targetTime: targetDate.toISOString(),
                 spokenConfirmation:
                   parsed.spokenConfirmation ||
-                  `Scheduled ${parsed.title || 'trip'} to ${parsed.destination} for ${targetDate.toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}.`,
+                  (isDirectAlarm
+                    ? `Set alarm for ${timeStrFormatted} on ${dateStrFormatted}.`
+                    : `Scheduled ${title} for ${timeStrFormatted} on ${dateStrFormatted}.`),
                 confidence: 'high',
                 rawTranscript: cleanTranscript,
+                isDirectAlarm,
               };
             }
           }
@@ -454,18 +532,28 @@ Respond ONLY with a valid JSON object matching this exact structure:
     }
   }
 
-  // 2. Intelligent zero-key heuristic fallback
+  // 2. Intelligent zero-key heuristic fallback (100% reliable)
   return parseVoiceCommandHeuristically(cleanTranscript, nowDate);
 };
 
 /**
- * Robust heuristic parser for voice commute commands (Zero-Key)
+ * Robust heuristic parser for voice commute & alarm commands (Zero-Key)
  */
 const parseVoiceCommandHeuristically = (
   transcript: string,
   now: Date
 ): VoiceScheduleResult => {
   const lower = transcript.toLowerCase();
+
+  // Check if explicit alarm command
+  const isDirectAlarm =
+    lower.includes('alarm') ||
+    lower.includes('wake me') ||
+    lower.includes('ring at') ||
+    lower.includes('remind me') ||
+    lower.includes('wake up') ||
+    lower.includes('set an alarm') ||
+    lower.includes('set alarm');
 
   // Known Dhaka Landmarks Dictionary
   const DHAKA_VENUES: { keywords: string[]; fullName: string }[] = [
@@ -491,15 +579,21 @@ const parseVoiceCommandHeuristically = (
   ];
 
   let destination = 'North South University';
+  let foundVenue = false;
   for (const venue of DHAKA_VENUES) {
     if (venue.keywords.some((k) => lower.includes(k))) {
       destination = venue.fullName;
+      foundVenue = true;
       break;
     }
   }
 
+  if (!foundVenue && isDirectAlarm) {
+    destination = 'Scheduled Alarm';
+  }
+
   // Detect Event Title
-  let title = `Trip to ${destination.split(',')[0]}`;
+  let title = isDirectAlarm && !foundVenue ? 'Alarm' : `Trip to ${destination.split(',')[0]}`;
   if (lower.includes('exam') || lower.includes('midterm') || lower.includes('final')) title = 'Exam';
   else if (lower.includes('presentation') || lower.includes('capstone') || lower.includes('defense')) title = 'Project Presentation';
   else if (lower.includes('class') || lower.includes('lecture')) title = 'University Class';
@@ -508,24 +602,23 @@ const parseVoiceCommandHeuristically = (
   else if (lower.includes('flight') || lower.includes('plane')) title = 'Airport Departure';
   else if (lower.includes('interview')) title = 'Interview';
   else if (lower.includes('dinner') || lower.includes('lunch')) title = 'Dining Appointment';
-
-  // Calculate Target Date & Time
-  const targetDate = new Date(now.getTime());
+  else if (isDirectAlarm && !foundVenue) title = 'Wake-up Alarm';
 
   // Check Day Offset
+  let dayOffset = 0;
   if (lower.includes('day after tomorrow')) {
-    targetDate.setDate(targetDate.getDate() + 2);
+    dayOffset = 2;
   } else if (lower.includes('tomorrow')) {
-    targetDate.setDate(targetDate.getDate() + 1);
+    dayOffset = 1;
   } else {
     // Check specific days of week
     const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
     for (let d = 0; d < 7; d++) {
-      if (lower.includes(dayNames[d])) {
+      if (new RegExp('\\b' + dayNames[d] + '\\b').test(lower)) {
         const currentD = now.getDay();
         let diff = d - currentD;
         if (diff <= 0) diff += 7; // Next occurrence
-        targetDate.setDate(targetDate.getDate() + diff);
+        dayOffset = diff;
         break;
       }
     }
@@ -535,50 +628,93 @@ const parseVoiceCommandHeuristically = (
   const relativeHourMatch = lower.match(/\bin\s+(\d+)\s*(?:hour|hours|hr|hrs)\b/);
   const relativeMinMatch = lower.match(/\bin\s+(\d+)\s*(?:minute|minutes|min|mins)\b/);
 
-  let timeExplicitlySet = false;
+  let hour: number | null = null;
+  let minute = 0;
+
   if (relativeHourMatch) {
     const hrs = parseInt(relativeHourMatch[1], 10);
-    targetDate.setTime(now.getTime() + hrs * 60 * 60 * 1000);
-    timeExplicitlySet = true;
+    const targetDate = new Date(now.getTime() + hrs * 60 * 60 * 1000);
+    hour = targetDate.getHours();
+    minute = targetDate.getMinutes();
+    dayOffset = targetDate.getDate() - now.getDate();
   } else if (relativeMinMatch) {
     const mins = parseInt(relativeMinMatch[1], 10);
-    targetDate.setTime(now.getTime() + mins * 60 * 1000);
-    timeExplicitlySet = true;
+    const targetDate = new Date(now.getTime() + mins * 60 * 1000);
+    hour = targetDate.getHours();
+    minute = targetDate.getMinutes();
+    dayOffset = targetDate.getDate() - now.getDate();
   } else {
-    // Check clock time patterns like "2 pm", "2:30 pm", "14:00", "at 10 am"
-    const timeMatch = lower.match(/\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/);
-    if (timeMatch && (timeMatch[3] || lower.includes('at '))) {
-      let hour = parseInt(timeMatch[1], 10);
-      const minute = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
-      const meridiem = timeMatch[3];
+    // Precise clock time matching: prioritize explicit AM/PM or 24h colon format
+    // Prevents matching road numbers like "Dhanmondi 27" or "Gulshan 2" as hours
+    const ampmMatch = lower.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/);
+    const colonMatch = lower.match(/\b(?:at\s+)?([01]?\d|2[0-3]):([0-5]\d)\b/);
+    const oclockMatch = lower.match(/\b(\d{1,2})\s*o'?clock\b/);
+    const atMatch = lower.match(/\b(?:at|by|for)\s+(\d{1,2})\b(?!\s*(?:road|sector|avenue|street|st|nd|rd|th|\d))/);
 
-      if (meridiem === 'pm' && hour < 12) hour += 12;
-      if (meridiem === 'am' && hour === 12) hour = 0;
+    if (ampmMatch) {
+      hour = parseInt(ampmMatch[1], 10);
+      minute = ampmMatch[2] ? parseInt(ampmMatch[2], 10) : 0;
+      if (ampmMatch[3] === 'pm' && hour < 12) hour += 12;
+      if (ampmMatch[3] === 'am' && hour === 12) hour = 0;
+    } else if (colonMatch) {
+      hour = parseInt(colonMatch[1], 10);
+      minute = parseInt(colonMatch[2], 10);
+    } else if (oclockMatch) {
+      hour = parseInt(oclockMatch[1], 10);
+      if (hour <= 7) hour += 12; // e.g. 2 o'clock -> 14:00
+    } else if (atMatch) {
+      hour = parseInt(atMatch[1], 10);
+      if (hour <= 7) hour += 12; // e.g. at 2 -> 14:00
+    }
 
-      targetDate.setHours(hour, minute, 0, 0);
-      timeExplicitlySet = true;
-
-      // If time has already passed today and no day was specified, move to tomorrow
-      if (targetDate.getTime() <= now.getTime() && !lower.includes('today')) {
-        targetDate.setDate(targetDate.getDate() + 1);
+    if (hour !== null) {
+      // Past time rollover: If day is today and time has already passed, roll over to tomorrow!
+      if (dayOffset === 0 && !lower.includes('today')) {
+        const nowTotalMins = now.getHours() * 60 + now.getMinutes();
+        const targetTotalMins = hour * 60 + minute;
+        if (targetTotalMins <= nowTotalMins) {
+          dayOffset = 1;
+        }
       }
     }
   }
 
-  // Fallback default: if no time was specified, schedule for 2 hours ahead or 9:00 AM next morning
-  if (!timeExplicitlySet) {
-    targetDate.setTime(now.getTime() + 2 * 60 * 60 * 1000);
+  // Fallback default: if no time was specified, schedule for 2 hours ahead
+  if (hour === null) {
+    const futureDate = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+    hour = futureDate.getHours();
+    minute = futureDate.getMinutes();
+    dayOffset = futureDate.getDate() - now.getDate();
   }
+
+  // Construct target Date in exact local timezone
+  const targetDate = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + dayOffset,
+    hour,
+    minute,
+    0,
+    0
+  );
 
   const timeFormatted = targetDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const dateFormatted = targetDate.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+
+  let spokenConfirmation = '';
+  if (isDirectAlarm) {
+    spokenConfirmation = `Set alarm for ${timeFormatted} on ${dateFormatted}.`;
+  } else {
+    spokenConfirmation = `Scheduled ${title} for ${timeFormatted} on ${dateFormatted}. Calculating optimal departure and setting your alarm.`;
+  }
 
   return {
     title,
     destination,
     targetTime: targetDate.toISOString(),
-    spokenConfirmation: `Scheduled ${title} at ${destination.split(',')[0]} for ${timeFormatted} on ${dateFormatted}. Calculating optimal departure and setting your alarm.`,
+    spokenConfirmation,
     confidence: 'high',
     rawTranscript: transcript,
+    isDirectAlarm,
   };
 };

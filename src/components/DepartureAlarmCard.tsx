@@ -331,6 +331,78 @@ export const DepartureAlarmCard: React.FC<DepartureAlarmCardProps> = ({
             </View>
           </View>
 
+          {/* Commute vs Target Arrival Clarity Header */}
+          {alarm.eventStartTime && alarm.eventStartTime !== alarm.departureTime && (
+            <View style={styles.commuteBanner}>
+              <View style={styles.commuteBannerCol}>
+                <Text style={styles.commuteBannerLabel}>🎯 TARGET ARRIVAL</Text>
+                <Text style={styles.commuteBannerValue}>
+                  {new Date(alarm.eventStartTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </Text>
+              </View>
+              <View style={styles.commuteBannerDivider}>
+                <Ionicons name="arrow-forward" size={13} color={theme.colors.primary} />
+              </View>
+              <View style={styles.commuteBannerCol}>
+                <Text style={styles.commuteBannerLabel}>🚗 DEPARTURE ALARM</Text>
+                <Text style={styles.commuteBannerValueHighlight}>
+                  {new Date(alarm.departureTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </Text>
+              </View>
+            </View>
+          )}
+
+          {/* Quick Toggle between Departure Time and Target Arrival Time */}
+          {alarm.eventStartTime && alarm.eventStartTime !== alarm.departureTime && (
+            <View style={styles.timeModePills}>
+              <TouchableOpacity
+                style={[
+                  styles.timeModePill,
+                  alarm.alarmTriggerTime === alarm.departureTime && styles.timeModePillActive,
+                ]}
+                onPress={() => onTweakAlarmTime(alarm.departureTime, false)}
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name="car-outline"
+                  size={12}
+                  color={alarm.alarmTriggerTime === alarm.departureTime ? theme.colors.primary : theme.colors.textMuted}
+                />
+                <Text
+                  style={[
+                    styles.timeModePillText,
+                    alarm.alarmTriggerTime === alarm.departureTime && styles.timeModePillTextActive,
+                  ]}
+                >
+                  Departure ({new Date(alarm.departureTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.timeModePill,
+                  alarm.alarmTriggerTime === alarm.eventStartTime && styles.timeModePillActive,
+                ]}
+                onPress={() => onTweakAlarmTime(alarm.eventStartTime, true)}
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name="alarm-outline"
+                  size={12}
+                  color={alarm.alarmTriggerTime === alarm.eventStartTime ? theme.colors.primary : theme.colors.textMuted}
+                />
+                <Text
+                  style={[
+                    styles.timeModePillText,
+                    alarm.alarmTriggerTime === alarm.eventStartTime && styles.timeModePillTextActive,
+                  ]}
+                >
+                  Target ({new Date(alarm.eventStartTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
           {/* Interactive Time Stepper Box */}
           <View style={styles.timeSelectorRow}>
             {/* Hour Stepper Box (Arrows + Manual Typing) */}
@@ -766,6 +838,72 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '700',
     color: theme.colors.textSecondary,
+  },
+  commuteBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    marginBottom: 8,
+  },
+  commuteBannerCol: {
+    alignItems: 'flex-start',
+  },
+  commuteBannerDivider: {
+    paddingHorizontal: 6,
+    opacity: 0.7,
+  },
+  commuteBannerLabel: {
+    fontSize: 8.5,
+    fontWeight: '800',
+    color: '#15803D',
+    letterSpacing: 0.5,
+    marginBottom: 2,
+  },
+  commuteBannerValue: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#166534',
+  },
+  commuteBannerValueHighlight: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: theme.colors.primary,
+  },
+  timeModePills: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 8,
+  },
+  timeModePill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: theme.colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    paddingVertical: 5,
+    borderRadius: 6,
+  },
+  timeModePillActive: {
+    backgroundColor: '#EEF2FF',
+    borderColor: theme.colors.primary,
+  },
+  timeModePillText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: theme.colors.textMuted,
+  },
+  timeModePillTextActive: {
+    color: theme.colors.primary,
+    fontWeight: '700',
   },
   tweakPrompt: {
     fontSize: 10.5,

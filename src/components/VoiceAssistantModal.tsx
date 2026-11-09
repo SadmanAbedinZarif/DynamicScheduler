@@ -19,14 +19,14 @@ import { parseVoiceScheduleCommand } from '../services/gemini';
 interface VoiceAssistantModalProps {
   visible: boolean;
   onClose: () => void;
-  onScheduleTrip: (destination: string, targetTime: Date, title?: string) => void;
+  onScheduleTrip: (destination: string, targetTime: Date, title?: string, isDirectAlarm?: boolean) => void;
 }
 
 const SAMPLE_COMMANDS = [
   'Class at North South University tomorrow at 2 PM',
+  'Set alarm for 7:30 AM tomorrow',
   'Meeting at Dhanmondi 27 at 4:30 PM today',
-  'Flight to Hazrat Shahjalal International Airport tomorrow at 8 AM',
-  'Lab session at AIUB in 2 hours',
+  'Wake me up at 8:00 AM',
   'Trip to Gulshan 2 at 6:00 PM',
 ];
 
@@ -201,10 +201,11 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
   };
 
   // Confirm and apply schedule to the app
-  const handleConfirmSchedule = () => {
+  const handleConfirmSchedule = (forceDirectAlarm?: boolean) => {
     if (!result) return;
     const targetDate = new Date(result.targetTime);
-    onScheduleTrip(result.destination, targetDate, result.title);
+    const useDirectAlarm = forceDirectAlarm !== undefined ? forceDirectAlarm : Boolean(result.isDirectAlarm);
+    onScheduleTrip(result.destination, targetDate, result.title, useDirectAlarm);
     onClose();
   };
 
@@ -303,25 +304,35 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
                 <View style={styles.resultHeader}>
                   <View style={styles.resultHeaderLeft}>
                     <Ionicons name="checkmark-circle" size={20} color="#10B981" />
-                    <Text style={styles.resultTitle}>Schedule Detected</Text>
+                    <Text style={styles.resultTitle}>
+                      {result.isDirectAlarm ? 'Direct Alarm Detected' : 'Commute Schedule Detected'}
+                    </Text>
                   </View>
                   <View style={styles.confidenceBadge}>
-                    <Text style={styles.confidenceBadgeText}>AI VERIFIED</Text>
+                    <Text style={styles.confidenceBadgeText}>
+                      {result.isDirectAlarm ? 'ALARM' : 'TRIP'}
+                    </Text>
                   </View>
                 </View>
 
                 <View style={styles.resultField}>
-                  <Text style={styles.resultFieldLabel}>EVENT</Text>
+                  <Text style={styles.resultFieldLabel}>
+                    {result.isDirectAlarm ? 'ALARM LABEL' : 'EVENT'}
+                  </Text>
                   <Text style={styles.resultFieldValue}>{result.title}</Text>
                 </View>
 
-                <View style={styles.resultField}>
-                  <Text style={styles.resultFieldLabel}>DESTINATION</Text>
-                  <Text style={styles.resultFieldValue}>📍 {result.destination}</Text>
-                </View>
+                {!result.isDirectAlarm && (
+                  <View style={styles.resultField}>
+                    <Text style={styles.resultFieldLabel}>DESTINATION</Text>
+                    <Text style={styles.resultFieldValue}>📍 {result.destination}</Text>
+                  </View>
+                )}
 
                 <View style={styles.resultField}>
-                  <Text style={styles.resultFieldLabel}>TARGET ARRIVAL TIME</Text>
+                  <Text style={styles.resultFieldLabel}>
+                    {result.isDirectAlarm ? 'ALARM TIME' : 'TARGET ARRIVAL TIME'}
+                  </Text>
                   <Text style={styles.resultFieldValue}>
                     ⏰ {new Date(result.targetTime).toLocaleDateString([], {
                       weekday: 'short',
@@ -336,19 +347,55 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
                   </Text>
                 </View>
 
+                {!result.isDirectAlarm && (
+                  <View style={styles.commuteNoticeBox}>
+                    <Ionicons name="information-circle-outline" size={14} color={theme.colors.info} />
+                    <Text style={styles.commuteNoticeText}>
+                      Commute Alarm calculates live traffic and weather so the alarm rings with enough lead time to reach on time by{' '}
+                      {new Date(result.targetTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.
+                    </Text>
+                  </View>
+                )}
+
                 <View style={styles.spokenQuoteBox}>
                   <Ionicons name="volume-medium" size={16} color={theme.colors.primary} />
                   <Text style={styles.spokenQuoteText}>{result.spokenConfirmation}</Text>
                 </View>
 
-                <TouchableOpacity
-                  style={styles.applyBtn}
-                  onPress={handleConfirmSchedule}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="calendar" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-                  <Text style={styles.applyBtnText}>Set Commute & Alarm</Text>
-                </TouchableOpacity>
+                {result.isDirectAlarm ? (
+                  <TouchableOpacity
+                    style={styles.applyBtn}
+                    onPress={() => handleConfirmSchedule(true)}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="alarm" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                    <Text style={styles.applyBtnText}>
+                      Set Alarm for {new Date(result.targetTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={styles.actionButtonsContainer}>
+                    <TouchableOpacity
+                      style={styles.applyBtn}
+                      onPress={() => handleConfirmSchedule(false)}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name="car-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
+                      <Text style={styles.applyBtnText}>Set Commute & Departure Alarm</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.secondaryApplyBtn}
+                      onPress={() => handleConfirmSchedule(true)}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name="alarm-outline" size={15} color={theme.colors.primary} style={{ marginRight: 6 }} />
+                      <Text style={styles.secondaryApplyBtnText}>
+                        Or Ring Exactly at {new Date(result.targetTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
             )}
 
@@ -663,6 +710,29 @@ const styles = StyleSheet.create({
     flex: 1,
     fontStyle: 'italic',
   },
+  commuteNoticeBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F0F9FF',
+    borderWidth: 1,
+    borderColor: '#BAE6FD',
+    borderRadius: 7,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    marginBottom: 10,
+    gap: 6,
+  },
+  commuteNoticeText: {
+    flex: 1,
+    fontSize: 10.5,
+    color: '#0369A1',
+    lineHeight: 14,
+    fontWeight: '500',
+  },
+  actionButtonsContainer: {
+    flexDirection: 'column',
+    gap: 8,
+  },
   applyBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -675,6 +745,21 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '700',
     fontSize: 13,
+  },
+  secondaryApplyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    paddingVertical: 9,
+    borderRadius: 8,
+  },
+  secondaryApplyBtnText: {
+    color: theme.colors.primary,
+    fontWeight: '600',
+    fontSize: 12,
   },
   manualSection: {
     marginTop: 18,
