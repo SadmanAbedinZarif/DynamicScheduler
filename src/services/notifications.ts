@@ -18,6 +18,9 @@ Notifications.setNotificationHandler({
  * Initialize notification channels on Android and request permission
  */
 export const initializeNotifications = async (): Promise<boolean> => {
+  if (Platform.OS === 'web') {
+    return false;
+  }
   try {
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
@@ -107,6 +110,10 @@ export const sendImmediateTestAlert = async (
   eventTitle: string,
   explanation: string
 ): Promise<void> => {
+  if (Platform.OS === 'web') {
+    console.info(`[Web Notice] Test departure alert: ${eventTitle} - ${explanation}`);
+    return;
+  }
   try {
     await initializeNotifications();
     await Notifications.scheduleNotificationAsync({
@@ -169,7 +176,7 @@ export const scheduleAlarmNotification = async (
  * Cancels a scheduled alarm notification
  */
 export const cancelAlarmNotification = async (notificationId?: string): Promise<void> => {
-  if (!notificationId) return;
+  if (!notificationId || Platform.OS === 'web') return;
   try {
     await Notifications.cancelScheduledNotificationAsync(notificationId);
   } catch (err) {

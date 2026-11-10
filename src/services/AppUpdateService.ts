@@ -3,8 +3,8 @@ import { getSupabaseClient } from './supabase';
 import { getStoredSettings } from './storage';
 
 // In-app version tracking constants (managed automatically by scripts/bump-version.js)
-export const CURRENT_APP_VERSION = "1.0.10";
-export const CURRENT_BUILD_NUMBER = 11;
+export const CURRENT_APP_VERSION = "1.0.11";
+export const CURRENT_BUILD_NUMBER = 12;
 
 export interface AppUpdateInfo {
   hasUpdate: boolean;
