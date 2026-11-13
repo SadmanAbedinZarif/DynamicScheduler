@@ -12,6 +12,15 @@ export interface Coordinates {
   address?: string;
 }
 
+export type CalendarSyncStatus = 'synced' | 'failed' | 'not_connected';
+
+export interface UserSettingsRecord {
+  user_id: string;
+  home_location: string;
+  prep_buffer: number;
+  updated_at?: string;
+}
+
 export interface CalendarEvent {
   id: string;
   title: string;
@@ -21,6 +30,38 @@ export interface CalendarEvent {
   location?: string; // Destination string or address
   coordinates?: Coordinates;
   isAllDay?: boolean;
+  type?: 'one_time' | 'repetitional';
+  recurrenceRule?: string;
+  parentEventId?: string;
+  userId?: string;
+  googleEventId?: string | null;
+  createdAt?: string;
+}
+
+export interface UserEventRecord {
+  id: string;
+  user_id: string;
+  title: string;
+  destination: string;
+  event_datetime: string; // ISO string of initial/anchor event
+  type: 'one_time' | 'repetitional';
+  recurrence_rule?: string | null;
+  google_event_id?: string | null;
+  created_at?: string;
+}
+
+export interface ChatbotParsedEvent {
+  title: string;
+  destination: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:mm
+  type?: 'one_time' | 'repetitional' | null;
+  selectedWeekdays?: number[]; // [0, 2] for Sun, Tue (0=Sun, 1=Mon, ..., 6=Sat)
+}
+
+export interface ChatbotReplyResult {
+  reply: string;
+  detectedEvent?: ChatbotParsedEvent | null;
 }
 
 export interface WeatherCondition {

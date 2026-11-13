@@ -17,7 +17,7 @@ export const GOOGLE_SCOPES = [
   'openid',
   'https://www.googleapis.com/auth/userinfo.profile',
   'https://www.googleapis.com/auth/userinfo.email',
-  'https://www.googleapis.com/auth/calendar.readonly',
+  'https://www.googleapis.com/auth/calendar.events',
 ];
 
 /**
@@ -52,7 +52,7 @@ export const fetchGoogleUserProfile = async (accessToken: string): Promise<UserP
 
   const profile: UserProfile = {
     id: data.sub || data.email || `google-${Date.now()}`,
-    email: data.email || 'user@gmail.com',
+    email: data.email || '',
     name: data.name || data.given_name || (data.email ? data.email.split('@')[0] : 'Google User'),
     avatarUrl: data.picture,
     googleAccessToken: accessToken,

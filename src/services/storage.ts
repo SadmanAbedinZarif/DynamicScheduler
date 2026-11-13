@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppSettings, UserProfile, DepartureAlarm } from '../types';
+import { AppSettings, UserProfile, DepartureAlarm, UserSettingsRecord, CalendarSyncStatus } from '../types';
 import { DEFAULT_SETTINGS, STORAGE_KEYS } from '../config/constants';
 
 export const getStoredSettings = async (): Promise<AppSettings> => {
@@ -112,5 +112,100 @@ export const saveStoredRingtoneId = async (ringtoneId: string): Promise<void> =>
     await AsyncStorage.setItem(STORAGE_KEYS.SELECTED_RINGTONE, ringtoneId);
   } catch (error) {
     console.error('Failed to save preferred ringtone:', error);
+  }
+};
+
+
+export const getStoredGoogleRefreshToken = async (): Promise<string | null> => {
+  try {
+    return await AsyncStorage.getItem(STORAGE_KEYS.GOOGLE_REFRESH_TOKEN);
+  } catch {
+    return null;
+  }
+};
+
+export const saveStoredGoogleRefreshToken = async (token: string | null): Promise<void> => {
+  try {
+    if (token) {
+      await AsyncStorage.setItem(STORAGE_KEYS.GOOGLE_REFRESH_TOKEN, token);
+    } else {
+      await AsyncStorage.removeItem(STORAGE_KEYS.GOOGLE_REFRESH_TOKEN);
+    }
+  } catch (error) {
+    console.error('Failed to save Google refresh token:', error);
+  }
+};
+
+export const getStoredUserSettings = async (userId: string): Promise<UserSettingsRecord | null> => {
+  try {
+    const key = `${STORAGE_KEYS.USER_SETTINGS}_${userId}`;
+    const raw = await AsyncStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+export const saveStoredUserSettings = async (settings: UserSettingsRecord): Promise<void> => {
+  try {
+    const key = `${STORAGE_KEYS.USER_SETTINGS}_${settings.user_id}`;
+    await AsyncStorage.setItem(key, JSON.stringify(settings));
+  } catch (error) {
+    console.error('Failed to save user settings to storage:', error);
+  }
+};
+
+export const getStoredCalendarSyncStatus = async (): Promise<CalendarSyncStatus> => {
+  try {
+    const status = await AsyncStorage.getItem(STORAGE_KEYS.CALENDAR_SYNC_STATUS);
+    return (status as CalendarSyncStatus) || 'not_connected';
+  } catch {
+    return 'not_connected';
+  }
+};
+
+export const saveStoredCalendarSyncStatus = async (status: CalendarSyncStatus): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(STORAGE_KEYS.CALENDAR_SYNC_STATUS, status);
+  } catch (error) {
+    console.error('Failed to save calendar sync status:', error);
+  }
+};
+
+/**
+ * Completely purges all local cache for a user on Logout
+ * Ensures one user's data never leaks to another user on the same device.
+ */
+export const clearAllUserData = async (userId?: string): Promise<void> => {
+  try {
+    console.log('[Storage] Clearing all user local data and cache for logout...');
+    const keysToRemove = [
+      STORAGE_KEYS.USER_SESSION,
+      STORAGE_KEYS.GOOGLE_TOKEN,
+      STORAGE_KEYS.GOOGLE_REFRESH_TOKEN,
+      STORAGE_KEYS.ACTIVE_ALARM,
+      STORAGE_KEYS.CALENDAR_SYNC_STATUS,
+    ];
+
+    if (userId) {
+      keysToRemove.push(
+        `${STORAGE_KEYS.CACHED_EVENTS}_${userId}`,
+        `${STORAGE_KEYS.USER_SETTINGS}_${userId}`
+      );
+    }
+
+    // Also scan all keys to catch any cached events
+    const allKeys = await AsyncStorage.getAllKeys();
+    const userSpecificKeys = allKeys.filter(
+      (k) =>
+        k.startsWith(STORAGE_KEYS.CACHED_EVENTS) ||
+        k.startsWith(STORAGE_KEYS.USER_SETTINGS)
+    );
+    const combinedKeys = Array.from(new Set([...keysToRemove, ...userSpecificKeys]));
+
+    await Promise.all(combinedKeys.map((k) => AsyncStorage.removeItem(k)));
+    console.log('[Storage] Cleared keys:', combinedKeys);
+  } catch (err) {
+    console.error('[Storage] Error during clearAllUserData:', err);
   }
 };

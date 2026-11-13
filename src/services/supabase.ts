@@ -3,7 +3,14 @@ import { Platform, Linking } from 'react-native';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { UserProfile, ScheduledDeparturePlan } from '../types';
-import { getStoredSettings, saveStoredUser, saveStoredGoogleToken } from './storage';
+import {
+  getStoredSettings,
+  saveStoredUser,
+  saveStoredGoogleToken,
+  saveStoredGoogleRefreshToken,
+  clearAllUserData,
+  getStoredUser,
+} from './storage';
 
 let supabaseInstance: SupabaseClient | null = null;
 
@@ -48,7 +55,7 @@ export const createUserProfileFromSession = (
   const u = session.user;
   return {
     id: u.id,
-    email: u.email || 'user@gmail.com',
+    email: u.email || '',
     name:
       u.user_metadata?.full_name ||
       u.user_metadata?.name ||
@@ -111,6 +118,7 @@ export const handleAuthRedirectUrl = async (url: string): Promise<UserProfile | 
     const accessToken = params.access_token;
     const refreshToken = params.refresh_token;
     const providerToken = params.provider_token;
+    const providerRefreshToken = params.provider_refresh_token;
 
     if (accessToken && refreshToken) {
       const { data, error } = await supabase.auth.setSession({
@@ -127,8 +135,13 @@ export const handleAuthRedirectUrl = async (url: string): Promise<UserProfile | 
         });
 
         await saveStoredUser(profile);
-        if (providerToken || data.session.provider_token) {
-          await saveStoredGoogleToken(providerToken || data.session.provider_token || '');
+        const pToken = providerToken || data.session.provider_token;
+        const pRefreshToken = providerRefreshToken || data.session.provider_refresh_token;
+        if (pToken) {
+          await saveStoredGoogleToken(pToken);
+        }
+        if (pRefreshToken) {
+          await saveStoredGoogleRefreshToken(pRefreshToken);
         }
         return profile;
       }
@@ -150,6 +163,9 @@ export const handleAuthRedirectUrl = async (url: string): Promise<UserProfile | 
         if (data.session.provider_token) {
           await saveStoredGoogleToken(data.session.provider_token);
         }
+        if (data.session.provider_refresh_token) {
+          await saveStoredGoogleRefreshToken(data.session.provider_refresh_token);
+        }
         return profile;
       }
     }
@@ -170,7 +186,7 @@ export const signInWithGoogle = async (): Promise<{ user: UserProfile | null; er
   try {
     const supabase = await getSupabaseClient();
     const scopes =
-      'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile';
+      'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile';
 
     if (Platform.OS === 'web') {
       const origin =
@@ -230,7 +246,7 @@ export const signInWithGoogle = async (): Promise<{ user: UserProfile | null; er
 export const signInWithDemo = async (): Promise<UserProfile> => {
   const demoUser: UserProfile = {
     id: 'demo-user-123',
-    email: 'alex.smarttraveler@gmail.com',
+    email: 'demo.commuter@local.app',
     name: 'Alex Rivera',
     avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150',
     googleAccessToken: 'demo_token_active',
@@ -244,15 +260,16 @@ export const signInWithDemo = async (): Promise<UserProfile> => {
 /**
  * Sign out current user
  */
-export const signOutUser = async (): Promise<void> => {
+export const signOutUser = async (userId?: string): Promise<void> => {
   try {
+    const currentUser = await getStoredUser();
+    const effectiveUserId = userId || currentUser?.id;
     const supabase = await getSupabaseClient();
     await supabase.auth.signOut();
+    await clearAllUserData(effectiveUserId);
   } catch (err) {
     console.warn('Sign out warning:', err);
-  } finally {
-    await saveStoredUser(null);
-    await saveStoredGoogleToken(null);
+    await clearAllUserData(userId);
   }
 };
 

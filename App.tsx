@@ -9,7 +9,14 @@ import { HomeScreen } from './src/screens/HomeScreen';
 import { SettingsModal } from './src/components/SettingsModal';
 import { AppUpdateModal } from './src/components/AppUpdateModal';
 import { UserProfile, AppSettings } from './src/types';
-import { getStoredUser, saveStoredUser, getStoredGoogleToken, saveStoredGoogleToken } from './src/services/storage';
+import {
+  getStoredUser,
+  saveStoredUser,
+  getStoredGoogleToken,
+  saveStoredGoogleToken,
+  saveStoredGoogleRefreshToken,
+  clearAllUserData,
+} from './src/services/storage';
 import { initializeNotifications } from './src/services/notifications';
 import { checkForAppUpdates, AppUpdateInfo } from './src/services/AppUpdateService';
 import {
@@ -73,13 +80,15 @@ export default function App() {
                 if (session.provider_token) {
                   await saveStoredGoogleToken(session.provider_token);
                 }
+                if (session.provider_refresh_token) {
+                  await saveStoredGoogleRefreshToken(session.provider_refresh_token);
+                }
               } else if (event === 'SIGNED_OUT') {
                 const current = await getStoredUser();
                 // Avoid logging out if demo user is active
                 if (current && current.id !== 'demo-user-123') {
                   setUser(null);
-                  await saveStoredUser(null);
-                  await saveStoredGoogleToken(null);
+                  await clearAllUserData(current?.id);
                 }
               }
             }

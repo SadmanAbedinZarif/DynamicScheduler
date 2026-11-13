@@ -14,7 +14,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppSettings } from '../types';
-import { getStoredSettings, saveStoredSettings } from '../services/storage';
+import { getStoredSettings, saveStoredSettings, getStoredUser } from '../services/storage';
+import { fetchUserSettings, saveUserSettings } from '../services/userSettings';
+import { UserSettingsRecord } from '../types';
 import { resetSupabaseClient } from '../services/supabase';
 import {
   CURRENT_APP_VERSION,
@@ -27,13 +29,15 @@ import { theme } from '../config/theme';
 
 interface SettingsModalProps {
   visible: boolean;
+  userId?: string;
   onClose: () => void;
-  onSaved: (settings: AppSettings) => void;
+  onSaved: (settings: AppSettings, userSettings?: UserSettingsRecord) => void;
 }
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, onSaved }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, userId, onClose, onSaved }) => {
   const insets = useSafeAreaInsets();
   const [bufferMinutes, setBufferMinutes] = useState('15');
+  const [homeLocation, setHomeLocation] = useState('Bashundhara R/A, Dhaka');
   const [saving, setSaving] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<AppUpdateInfo | null>(null);
@@ -65,17 +69,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
       getStoredSettings().then((s) => {
         setBufferMinutes(String(s.advanceNoticeBufferMinutes || 15));
       });
+      getStoredUser().then((u) => {
+        const uid = userId || u?.id || 'demo-user-123';
+        fetchUserSettings(uid).then((us) => {
+          if (us) {
+            setHomeLocation(us.home_location || 'Bashundhara R/A, Dhaka');
+            if (us.prep_buffer) setBufferMinutes(String(us.prep_buffer));
+          }
+        });
+      });
       setUpdateStatusText(null);
     }
-  }, [visible]);
+  }, [visible, userId]);
 
   const handleSave = async () => {
     setSaving(true);
     try {
+      const buffer = parseInt(bufferMinutes, 10) || 15;
       const updated = await saveStoredSettings({
-        advanceNoticeBufferMinutes: parseInt(bufferMinutes, 10) || 15,
+        advanceNoticeBufferMinutes: buffer,
       });
-      onSaved(updated);
+
+      const currentUser = await getStoredUser();
+      const effectiveUserId = userId || currentUser?.id || 'demo-user-123';
+      const userSettingsRecord: UserSettingsRecord = {
+        user_id: effectiveUserId,
+        home_location: homeLocation.trim() || 'Bashundhara R/A, Dhaka',
+        prep_buffer: buffer,
+      };
+
+      await saveUserSettings(userSettingsRecord);
+      onSaved(updated, userSettingsRecord);
       onClose();
     } catch (e) {
       console.error('Failed to save configuration:', e);
@@ -164,6 +188,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ visible, onClose, 
             </View>
 
             {/* 2. User Departure Preferences */}
+            <View style={styles.inputGroup}>
+              <Text style={styles.label}>Home Location / Commute Origin</Text>
+              <TextInput
+                style={styles.input}
+                value={homeLocation}
+                onChangeText={setHomeLocation}
+                placeholder="e.g. Bashundhara R/A, Dhaka"
+                placeholderTextColor={theme.colors.textMuted}
+              />
+              <Text style={styles.hint}>
+                Your default departure location saved to your profile in Supabase with RLS.
+              </Text>
+            </View>
+
             <View style={styles.inputGroup}>
               <Text style={styles.label}>Default Advance Notice Buffer (Minutes)</Text>
               <TextInput

@@ -22,7 +22,11 @@ interface DepartureAlarmCardProps {
   onCancelAlarm: () => void;
   onTestRing: () => void;
   onTweakAlarmTime: (newIsoTime: string, isManual?: boolean) => void;
-  onQuickAddAlarm: (date: Date) => void;
+  onQuickAddAlarm: (
+    date: Date,
+    customTitle?: string,
+    repeatOptions?: { isRepeat: boolean; weekdays: number[] }
+  ) => void;
 }
 
 export const DepartureAlarmCard: React.FC<DepartureAlarmCardProps> = ({
@@ -43,6 +47,22 @@ export const DepartureAlarmCard: React.FC<DepartureAlarmCardProps> = ({
   const [manualHour12, setManualHour12] = useState(7);
   const [manualMinute, setManualMinute] = useState(30);
   const [manualIsAM, setManualIsAM] = useState(true);
+  const [manualIsRepeat, setManualIsRepeat] = useState(false);
+  const [manualWeekdays, setManualWeekdays] = useState<number[]>(() => {
+    const today = new Date().getDay();
+    return [today];
+  });
+
+  const toggleManualWeekday = (dayIndex: number) => {
+    setManualWeekdays((prev) => {
+      if (prev.includes(dayIndex)) {
+        if (prev.length <= 1) return prev;
+        return prev.filter((d) => d !== dayIndex);
+      } else {
+        return [...prev, dayIndex].sort((a, b) => a - b);
+      }
+    });
+  };
 
   const activeRingtone =
     AVAILABLE_RINGTONES.find((r) => r.id === (alarm?.ringtoneId || selectedRingtoneId)) ||
@@ -266,7 +286,10 @@ export const DepartureAlarmCard: React.FC<DepartureAlarmCardProps> = ({
     if (target.getTime() <= now.getTime()) {
       target.setDate(target.getDate() + 1);
     }
-    onQuickAddAlarm(target);
+    onQuickAddAlarm(target, undefined, {
+      isRepeat: manualIsRepeat,
+      weekdays: manualWeekdays.length > 0 ? manualWeekdays : [target.getDay()],
+    });
   };
 
   return (
@@ -626,6 +649,64 @@ export const DepartureAlarmCard: React.FC<DepartureAlarmCardProps> = ({
               <Ionicons name="alarm-outline" size={14} color="#FFFFFF" />
               <Text style={styles.setAlarmBtnText}>Set</Text>
             </TouchableOpacity>
+          </View>
+
+          {/* Repeat Option Selector: "Only this time" (Default) vs "Repeat weekly" */}
+          <View style={styles.repeatOptionContainer}>
+            <View style={styles.repeatTabsRow}>
+              <TouchableOpacity
+                style={[styles.repeatTabBtn, !manualIsRepeat && styles.repeatTabBtnActive]}
+                onPress={() => setManualIsRepeat(false)}
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name="calendar-outline"
+                  size={13}
+                  color={!manualIsRepeat ? '#FFFFFF' : theme.colors.textSecondary}
+                />
+                <Text style={[styles.repeatTabBtnText, !manualIsRepeat && styles.repeatTabBtnTextActive]}>
+                  Only this time (Default)
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.repeatTabBtn, manualIsRepeat && styles.repeatTabBtnActive]}
+                onPress={() => setManualIsRepeat(true)}
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name="repeat"
+                  size={13}
+                  color={manualIsRepeat ? '#FFFFFF' : theme.colors.textSecondary}
+                />
+                <Text style={[styles.repeatTabBtnText, manualIsRepeat && styles.repeatTabBtnTextActive]}>
+                  Repeat weekly
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {manualIsRepeat && (
+              <View style={styles.manualWeekdaysContainer}>
+                <Text style={styles.manualWeekdaysLabel}>REPEATS ON (SUN–SAT):</Text>
+                <View style={styles.manualWeekdaysRow}>
+                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((label, idx) => {
+                    const isSelected = manualWeekdays.includes(idx);
+                    return (
+                      <TouchableOpacity
+                        key={label}
+                        style={[styles.manualDayChip, isSelected && styles.manualDayChipActive]}
+                        onPress={() => toggleManualWeekday(idx)}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={[styles.manualDayChipText, isSelected && styles.manualDayChipTextActive]}>
+                          {label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
           </View>
 
           {/* Tone & Test Shortcut Row */}
@@ -1202,5 +1283,78 @@ const styles = StyleSheet.create({
   previewSpeakerBtnActive: {
     backgroundColor: theme.colors.primary,
     borderColor: theme.colors.primary,
+  },
+  repeatOptionContainer: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+  },
+  repeatTabsRow: {
+    flexDirection: 'row',
+    backgroundColor: theme.colors.surfaceSubtle,
+    borderRadius: 8,
+    padding: 3,
+    gap: 4,
+  },
+  repeatTabBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 6,
+    gap: 5,
+  },
+  repeatTabBtnActive: {
+    backgroundColor: theme.colors.primary,
+  },
+  repeatTabBtnText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: theme.colors.textSecondary,
+  },
+  repeatTabBtnTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+  manualWeekdaysContainer: {
+    marginTop: 8,
+  },
+  manualWeekdaysLabel: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: theme.colors.textMuted,
+    letterSpacing: 0.5,
+    marginBottom: 6,
+  },
+  manualWeekdaysRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 4,
+  },
+  manualDayChip: {
+    flex: 1,
+    paddingVertical: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: theme.colors.surface,
+  },
+  manualDayChipActive: {
+    backgroundColor: theme.colors.primaryLight,
+    borderColor: theme.colors.primary,
+  },
+  manualDayChipText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: theme.colors.textSecondary,
+  },
+  manualDayChipTextActive: {
+    color: theme.colors.primary,
+    fontWeight: '800',
   },
 });

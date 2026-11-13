@@ -18,7 +18,21 @@ import { GoogleMapRouteView } from '../components/GoogleMapRouteView';
 import { DepartureAlarmCard } from '../components/DepartureAlarmCard';
 import { AlarmRingingModal } from '../components/AlarmRingingModal';
 import { CommuteForecastCard } from '../components/CommuteForecastCard';
-import { VoiceAssistantModal } from '../components/VoiceAssistantModal';
+import { GeminiChatCard } from '../components/GeminiChatCard';
+import { EventTypeModal } from '../components/EventTypeModal';
+import { GoogleCalendarScheduleView } from '../components/GoogleCalendarScheduleView';
+import {
+  UserEventRecord,
+  ChatbotParsedEvent,
+} from '../types';
+import {
+  fetchUserEvents,
+  saveUserEvent,
+  deleteUserEvent,
+  expandUserEventToCalendarEvents,
+  getCachedUserEvents,
+  formatRecurrenceRule,
+} from '../services/userEvents';
 
 import {
   UserProfile,
@@ -28,7 +42,18 @@ import {
   AppSettings,
   DepartureAlarm,
   RingtoneOption,
+  CalendarSyncStatus,
+  UserSettingsRecord,
 } from '../types';
+import { fetchUserSettings, saveUserSettings } from '../services/userSettings';
+import {
+  createCalendarEvent,
+  updateCalendarEvent,
+  deleteCalendarEvent,
+  checkCalendarConnection,
+} from '../services/googleCalendar';
+import { signInWithGoogle } from '../services/supabase';
+import { getStoredGoogleToken, clearAllUserData } from '../services/storage';
 import { getCurrentDeviceLocation } from '../services/location';
 import { fetchGoogleCalendarEvents } from '../services/googleCalendar';
 import { generateGeminiWelcomeGreeting } from '../services/gemini';
@@ -89,7 +114,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
   const [loadingPlan, setLoadingPlan] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
-  const [voiceModalVisible, setVoiceModalVisible] = useState(false);
+  const [eventTypeModalVisible, setEventTypeModalVisible] = useState(false);
+  const [pendingParsedEvent, setPendingParsedEvent] = useState<ChatbotParsedEvent | null>(null);
+  const [calendarSyncStatus, setCalendarSyncStatus] = useState<CalendarSyncStatus>('not_connected');
 
   // 1. Fetch Location
   const loadLocation = useCallback(async (): Promise<Coordinates> => {
@@ -103,20 +130,50 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
     }
   }, []);
 
-  // 2. Fetch Events
+  // 2. Fetch Events (Restores from cache immediately, then syncs with Supabase user_events table)
   const loadEvents = useCallback(async (): Promise<CalendarEvent[]> => {
     setLoadingEvents(true);
+    console.log('[loadEvents] Loading events on start/refresh for user:', user.id);
     try {
-      const fetched = await fetchGoogleCalendarEvents(user.googleAccessToken);
-      setEvents(fetched);
-      if (fetched.length > 0 && !selectedEvent) {
-        setSelectedEvent(fetched[0]);
+      // Step 1: Immediately restore cached events so UI is never empty while loading
+      const cachedRecords = await getCachedUserEvents(user.id);
+      let initialEvents: CalendarEvent[] = [];
+      if (cachedRecords.length > 0) {
+        console.log(`[loadEvents] Loaded ${cachedRecords.length} cached event record(s) from local storage.`);
+        initialEvents = cachedRecords.flatMap(expandUserEventToCalendarEvents);
+        setEvents(initialEvents.sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime()));
+        if (initialEvents.length > 0 && !selectedEvent) {
+          setSelectedEvent(initialEvents[0]);
+        }
       }
-      return fetched;
+
+      // Step 2: Fetch fresh from Supabase and Google Calendar
+      const [dbRecords, googleEvts] = await Promise.all([
+        fetchUserEvents(user.id),
+        fetchGoogleCalendarEvents(user.googleAccessToken),
+      ]);
+
+      console.log(`[loadEvents] Fetched ${dbRecords.length} DB records, ${googleEvts.length} Google Calendar events.`);
+
+      const expandedDb = dbRecords.flatMap(expandUserEventToCalendarEvents);
+      const combined = [...expandedDb, ...googleEvts];
+      const sorted = combined.sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
+
+      setEvents(sorted);
+      if (sorted.length > 0) {
+        setSelectedEvent((prev) => {
+          if (prev && sorted.some((e) => e.id === prev.id)) return prev;
+          return sorted[0];
+        });
+      }
+      return sorted;
+    } catch (err) {
+      console.warn('[loadEvents] Notice loading events:', err);
+      return [];
     } finally {
       setLoadingEvents(false);
     }
-  }, [user.googleAccessToken, selectedEvent]);
+  }, [user.id, user.googleAccessToken, selectedEvent]);
 
   // 3. Load Gemini Greeting
   const loadGreeting = useCallback(async (currentEvents: CalendarEvent[]) => {
@@ -179,6 +236,173 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
     [activeAlarm]
   );
 
+
+  // Central addEvent function: adds to calendar UI, calculates departure, sets alarm, and persists to Supabase
+  const addEvent = useCallback(
+    async (eventData: {
+      title: string;
+      destination: string;
+      date: string;
+      time: string;
+      type: 'one_time' | 'repetitional';
+      weekdays?: number[];
+      skipAutoAlarm?: boolean;
+    }) => {
+      console.log('[addEvent] Processing addEvent with payload:', eventData);
+
+      const [year, month, day] = eventData.date.split('-').map(Number);
+      const [hours, minutes] = eventData.time.split(':').map(Number);
+      const eventDateTime = new Date(year, month - 1, day, hours, minutes, 0, 0);
+
+      const eventId = `uevt_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      let recurrenceRule: string | null = null;
+      if (eventData.type === 'repetitional') {
+        const days = eventData.weekdays && eventData.weekdays.length > 0
+          ? eventData.weekdays
+          : [eventDateTime.getDay()];
+        recurrenceRule = formatRecurrenceRule(days, 14);
+      }
+
+      const newRecord: UserEventRecord = {
+        id: eventId,
+        user_id: user.id,
+        title: eventData.title,
+        destination: eventData.destination,
+        event_datetime: eventDateTime.toISOString(),
+        type: eventData.type,
+        recurrence_rule: recurrenceRule,
+        created_at: new Date().toISOString(),
+      };
+
+      // (a) Immediately add to calendar UI
+      console.log('[addEvent] Expanding event for calendar UI:', newRecord);
+      const expandedOccurrences = expandUserEventToCalendarEvents(newRecord);
+      setEvents((prev) => {
+        const merged = [...expandedOccurrences, ...prev.filter((e) => e.parentEventId !== eventId && e.id !== eventId)];
+        return merged.sort((a, b) => new Date(a.start).getTime() - new Date(b.start).getTime());
+      });
+
+      const firstOccurrence = expandedOccurrences[0];
+      if (firstOccurrence) {
+        setSelectedEvent(firstOccurrence);
+        setDestination(firstOccurrence.location || eventData.destination);
+        setArrivalTime(new Date(firstOccurrence.start));
+      }
+
+      // (b) Create event in Google Calendar if authorized
+      try {
+        const token = user.googleAccessToken || (await getStoredGoogleToken());
+        if (token && token !== 'demo_token_active') {
+          console.log('[addEvent -> GoogleCalendar] Syncing event to Google Calendar...');
+          const gId = await createCalendarEvent(token, newRecord, 15);
+          if (gId) {
+            newRecord.google_event_id = gId;
+            setCalendarSyncStatus('synced');
+            console.log('[addEvent -> GoogleCalendar] Attached google_event_id:', gId);
+          }
+        }
+      } catch (calErr) {
+        console.warn('[addEvent -> GoogleCalendar] Notice:', calErr);
+        setCalendarSyncStatus('failed');
+      }
+
+      // Persist to Supabase and update local storage cache with google_event_id
+      console.log('[addEvent -> Supabase] Persisting event to user_events table:', newRecord);
+      await saveUserEvent(newRecord);
+
+      // (b) Run existing departure-time calculation (orchestrator.ts) and set the alarm (unless manual alarm is kept)
+      if (firstOccurrence && !eventData.skipAutoAlarm) {
+        const activeLocation = location || {
+          latitude: 23.8103,
+          longitude: 90.4125,
+          address: 'Bashundhara R/A, Dhaka',
+        };
+
+        console.log('[addEvent -> Orchestrator] Running departure calculation for target event:', firstOccurrence.title);
+        try {
+          const plan = await orchestrateDeparturePlan(firstOccurrence, activeLocation, user);
+          console.log('[addEvent -> Orchestrator] Calculated departure plan:', plan);
+          setDeparturePlan(plan);
+          setTripPlan(plan);
+
+          console.log('[addEvent -> Alarm] Setting auto departure alarm for plan');
+          await scheduleAutoAlarmForPlan(plan);
+        } catch (orchErr) {
+          console.warn('[addEvent -> Orchestrator] Departure calculation notice:', orchErr);
+        }
+      }
+
+      console.log('[addEvent] Completed addEvent workflow successfully for:', eventData.title);
+    },
+    [user, location, scheduleAutoAlarmForPlan]
+  );
+
+  const handleChatbotEventDetected = useCallback(
+    (parsedEvent: ChatbotParsedEvent) => {
+      console.log('[Chatbot -> addEvent] Received detected event from chatbot:', parsedEvent);
+
+      if (!parsedEvent.type) {
+        console.log('[Chatbot -> addEvent] Event type is unclear. Prompting user with One-Time / Repetitional popup.');
+        setPendingParsedEvent(parsedEvent);
+        setEventTypeModalVisible(true);
+      } else {
+        console.log(`[Chatbot -> addEvent] Event type is explicitly known (${parsedEvent.type}). Calling addEvent directly.`);
+        addEvent({
+          title: parsedEvent.title,
+          destination: parsedEvent.destination,
+          date: parsedEvent.date,
+          time: parsedEvent.time,
+          type: parsedEvent.type,
+          weekdays: parsedEvent.selectedWeekdays,
+        });
+      }
+    },
+    [addEvent]
+  );
+
+  const handleSelectEventTypeChoice = useCallback(
+    (chosenType: 'one_time' | 'repetitional', weekdays: number[]) => {
+      if (!pendingParsedEvent) return;
+      console.log('[EventTypeModal] User selected type:', chosenType, 'with weekdays:', weekdays);
+      setEventTypeModalVisible(false);
+      addEvent({
+        title: pendingParsedEvent.title,
+        destination: pendingParsedEvent.destination,
+        date: pendingParsedEvent.date,
+        time: pendingParsedEvent.time,
+        type: chosenType,
+        weekdays: chosenType === 'repetitional' ? weekdays : undefined,
+      });
+      setPendingParsedEvent(null);
+    },
+    [pendingParsedEvent, addEvent]
+  );
+
+  const handleDeleteEvent = useCallback(
+    async (eventToDelete: CalendarEvent) => {
+      console.log('[HomeScreen] Deleting event:', eventToDelete.title, eventToDelete.id);
+      const parentId = eventToDelete.parentEventId || eventToDelete.id;
+      setEvents((prev) => prev.filter((e) => e.parentEventId !== parentId && e.id !== parentId));
+      if (selectedEvent?.id === eventToDelete.id || selectedEvent?.parentEventId === parentId) {
+        setSelectedEvent(null);
+      }
+      await deleteUserEvent(parentId, user.id);
+
+      // Sync deletion to Google Calendar
+      if (eventToDelete.googleEventId) {
+        try {
+          const token = user.googleAccessToken || (await getStoredGoogleToken());
+          if (token && token !== 'demo_token_active') {
+            await deleteCalendarEvent(token, eventToDelete.googleEventId);
+          }
+        } catch (delErr) {
+          console.warn('[HomeScreen] Google Calendar delete notice:', delErr);
+        }
+      }
+    },
+    [selectedEvent, user.id, user.googleAccessToken]
+  );
+
   // 5. Calculate Departure Plan for an event
   const runOrchestration = useCallback(
     async (eventToAnalyze: CalendarEvent, currentCoords?: Coordinates | null) => {
@@ -190,6 +414,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
         const plan = await orchestrateDeparturePlan(eventToAnalyze, activeCoords, user);
         setDeparturePlan(plan);
         await scheduleAutoAlarmForPlan(plan);
+
+        // Update Google Calendar event with recalculated departure time and reminder
+        if (eventToAnalyze.googleEventId) {
+          try {
+            const token = user.googleAccessToken || (await getStoredGoogleToken());
+            if (token && token !== 'demo_token_active') {
+              await updateCalendarEvent(token, eventToAnalyze.googleEventId, {
+                departureTime: plan.calculatedDepartureTime,
+                leadMinutes: plan.breakdown?.totalLeadMinutes || 15,
+                explanation: plan.analysis.contextAwareExplanation,
+              });
+            }
+          } catch (syncErr) {
+            console.warn('[runOrchestration] Google Calendar update notice:', syncErr);
+          }
+        }
       } catch (err) {
         console.error('Departure orchestration failed:', err);
       } finally {
@@ -260,8 +500,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
         if (savedRingtone) setSelectedRingtoneId(savedRingtone);
       }
 
+      // Check Google Calendar connection status & load user_settings from Supabase
+      const [calStatus, userSettings] = await Promise.all([
+        checkCalendarConnection(user.googleAccessToken),
+        fetchUserSettings(user.id),
+      ]);
+      if (isMounted) {
+        setCalendarSyncStatus(calStatus);
+      }
+
       const [coords, fetchedEvents] = await Promise.all([loadLocation(), loadEvents()]);
       if (!isMounted) return;
+
+      // Apply home location from user settings if available
+      if (userSettings && userSettings.home_location && !coords?.address) {
+        setLocation((prev) => prev ? { ...prev, address: userSettings.home_location } : { latitude: 23.8103, longitude: 90.4125, address: userSettings.home_location });
+      }
 
       loadGreeting(fetchedEvents);
 
@@ -341,7 +595,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
   };
 
   const handleQuickAddAlarm = useCallback(
-    async (targetDate: Date, customTitle?: string) => {
+    async (
+      targetDate: Date,
+      customTitle?: string,
+      repeatOptions?: { isRepeat: boolean; weekdays: number[] }
+    ) => {
       try {
         const currentRingtoneId = await getStoredRingtoneId();
         const tone = AVAILABLE_RINGTONES.find((r) => r.id === currentRingtoneId) || AVAILABLE_RINGTONES[0];
@@ -360,9 +618,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
           ? new Date(Date.now() + 1500)
           : adjustedTarget;
 
+        const alarmTitle = customTitle || (destination ? `Trip to ${destination}` : 'Scheduled Alarm');
+
         const newAlarm: DepartureAlarm = {
           id: `alarm-${Date.now()}`,
-          title: customTitle || (destination ? `Trip to ${destination}` : 'Scheduled Alarm'),
+          title: alarmTitle,
           destination: destination || 'Scheduled Destination',
           eventStartTime: adjustedTarget.toISOString(),
           departureTime: adjustedTarget.toISOString(),
@@ -384,11 +644,29 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
 
         setActiveAlarm(newAlarm);
         await saveStoredAlarm(newAlarm);
+
+        // Also add the event to calendar UI and Supabase user_events
+        const year = adjustedTarget.getFullYear();
+        const month = String(adjustedTarget.getMonth() + 1).padStart(2, '0');
+        const day = String(adjustedTarget.getDate()).padStart(2, '0');
+        const hours = String(adjustedTarget.getHours()).padStart(2, '0');
+        const mins = String(adjustedTarget.getMinutes()).padStart(2, '0');
+
+        const isRep = Boolean(repeatOptions?.isRepeat && repeatOptions.weekdays && repeatOptions.weekdays.length > 0);
+        await addEvent({
+          title: alarmTitle,
+          destination: destination || 'Scheduled Destination',
+          date: `${year}-${month}-${day}`,
+          time: `${hours}:${mins}`,
+          type: isRep ? 'repetitional' : 'one_time',
+          weekdays: isRep ? repeatOptions!.weekdays : undefined,
+          skipAutoAlarm: true, // Preserve manual alarm time
+        });
       } catch (err) {
         console.warn('Manual alarm scheduling warning:', err);
       }
     },
-    [activeAlarm, destination]
+    [activeAlarm, destination, addEvent]
   );
 
   const handleVoiceScheduleTrip = useCallback(
@@ -397,25 +675,24 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
         // Direct Alarm: Set alarm directly to this exact target time
         await handleQuickAddAlarm(newTargetTime, title);
       } else {
-        // Commute Trip: Calculate route, weather, traffic, and set departure alarm
-        setDestination(newDest);
-        setArrivalTime(newTargetTime);
+        const year = newTargetTime.getFullYear();
+        const month = String(newTargetTime.getMonth() + 1).padStart(2, '0');
+        const day = String(newTargetTime.getDate()).padStart(2, '0');
+        const hours = String(newTargetTime.getHours()).padStart(2, '0');
+        const mins = String(newTargetTime.getMinutes()).padStart(2, '0');
+        const eventTitle = title || `Trip to ${newDest.split(',')[0]}`;
 
-        const newEvent: CalendarEvent = {
-          id: `voice-${Date.now()}`,
-          title: title || `Trip to ${newDest.split(',')[0]}`,
-          start: newTargetTime.toISOString(),
-          end: new Date(newTargetTime.getTime() + 60 * 60 * 1000).toISOString(),
-          location: newDest,
-        };
-
-        setEvents((prev) => [newEvent, ...prev.filter((e) => e.id !== newEvent.id)]);
-        setSelectedEvent(newEvent);
-
-        await handleCalculateTrip(newDest, newTargetTime, undefined, title);
+        // Default behaviour MUST be one_time unless explicitly repeated
+        await addEvent({
+          title: eventTitle,
+          destination: newDest,
+          date: `${year}-${month}-${day}`,
+          time: `${hours}:${mins}`,
+          type: 'one_time',
+        });
       }
     },
-    [handleCalculateTrip, handleQuickAddAlarm]
+    [addEvent, handleQuickAddAlarm]
   );
 
   const handleTweakAlarmTime = async (newIsoTime: string, isManual: boolean = true) => {
@@ -541,13 +818,34 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
     }
   };
 
-  // User Logout
+  // User Logout - completely clear state and purge user local cache
   const handleLogout = async () => {
-    await signOutUser();
+    setEvents([]);
+    setSelectedEvent(null);
+    setActiveAlarm(null);
+    setDeparturePlan(null);
+    setTripPlan(null);
+    await signOutUser(user.id);
     onLogout();
   };
 
-  const handleSettingsSaved = (newSettings: AppSettings) => {
+  const handleConnectGoogleCalendar = async () => {
+    try {
+      console.log('[GoogleCalendar] Opening Google OAuth to grant calendar scope...');
+      await signInWithGoogle();
+    } catch (err) {
+      console.warn('[GoogleCalendar] Connect error:', err);
+    }
+  };
+
+  const handleSettingsSaved = (newSettings: AppSettings, newHomeSettings?: UserSettingsRecord) => {
+    if (newHomeSettings?.home_location) {
+      setLocation((prev) =>
+        prev
+          ? { ...prev, address: newHomeSettings.home_location }
+          : { latitude: 23.8103, longitude: 90.4125, address: newHomeSettings.home_location }
+      );
+    }
     if (selectedEvent) {
       runOrchestration(selectedEvent);
     }
@@ -558,7 +856,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
       <Header
         user={user}
         onOpenSettings={() => setSettingsVisible(true)}
-        onOpenVoiceAssistant={() => setVoiceModalVisible(true)}
         onLogout={handleLogout}
       />
 
@@ -575,33 +872,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
           />
         }
       >
-        {/* Voice Assistant Quick Banner */}
-        <TouchableOpacity
-          style={styles.voiceBanner}
-          onPress={() => setVoiceModalVisible(true)}
-          activeOpacity={0.8}
-        >
-          <View style={styles.voiceBannerLeft}>
-            <View style={styles.voiceBannerIcon}>
-              <Ionicons name="mic" size={17} color="#FFFFFF" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Text style={styles.voiceBannerTitle}>AI Voice Commute Assistant</Text>
-                <View style={styles.aiPill}>
-                  <Text style={styles.aiPillText}>FREE AI</Text>
-                </View>
-              </View>
-              <Text style={styles.voiceBannerSubtitle} numberOfLines={1}>
-                Tap to speak: "Class at NSU tomorrow at 2 PM"
-              </Text>
-            </View>
-          </View>
-          <View style={styles.voiceBannerAction}>
-            <Text style={styles.voiceBannerActionText}>Speak</Text>
-            <Ionicons name="sparkles" size={12} color={theme.colors.primary} style={{ marginLeft: 3 }} />
-          </View>
-        </TouchableOpacity>
+        {/* TOP: Gemini Interactive Copilot & Voice Assistant */}
+        <GeminiChatCard
+          context={{
+            user,
+            events,
+            location,
+            weather: tripPlan?.weather || departurePlan?.weather,
+            traffic: tripPlan?.traffic || departurePlan?.traffic,
+            plan: tripPlan || departurePlan,
+          }}
+          onEventDetected={handleChatbotEventDetected}
+        />
 
         {/* 1. Destination Input, Time, & Calculated Departure Time Card */}
         <TripPlannerCard
@@ -641,30 +923,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
           height={240}
         />
 
-        {/* 4. Schedule Carousel */}
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Schedule</Text>
-          <Text style={styles.sectionBadge}>{events.length} Events</Text>
-        </View>
-
-        <FlatList
-          horizontal
-          data={events}
-          keyExtractor={(item) => item.id}
-          renderItem={({ item }) => (
-            <EventCard
-              event={item}
-              isSelected={selectedEvent?.id === item.id}
-              onSelect={handleSelectEvent}
-            />
-          )}
-          contentContainerStyle={styles.eventsListContent}
-          showsHorizontalScrollIndicator={false}
-          ListEmptyComponent={
-            <Text style={styles.emptyEventsText}>
-              {loadingEvents ? 'Loading schedule...' : 'No events scheduled.'}
-            </Text>
-          }
+        {/* 5. Google Calendar Format Schedule */}
+        <GoogleCalendarScheduleView
+          events={events}
+          selectedEvent={selectedEvent}
+          onSelect={handleSelectEvent}
+          onDelete={handleDeleteEvent}
+          loading={loadingEvents}
+          syncStatus={calendarSyncStatus}
+          onConnectGoogleCalendar={handleConnectGoogleCalendar}
         />
 
         <View style={{ height: 24 }} />
@@ -673,6 +940,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
       {/* Settings Modal */}
       <SettingsModal
         visible={settingsVisible}
+        userId={user.id}
         onClose={() => setSettingsVisible(false)}
         onSaved={handleSettingsSaved}
       />
@@ -685,11 +953,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
         onSnooze={handleSnoozeRinging}
       />
 
-      {/* Voice Assistant Modal */}
-      <VoiceAssistantModal
-        visible={voiceModalVisible}
-        onClose={() => setVoiceModalVisible(false)}
-        onScheduleTrip={handleVoiceScheduleTrip}
+      {/* Event Type Selection Modal (One-Time vs Repetitional) */}
+      <EventTypeModal
+        visible={eventTypeModalVisible}
+        event={pendingParsedEvent}
+        onSelectType={handleSelectEventTypeChoice}
+        onClose={() => {
+          setEventTypeModalVisible(false);
+          setPendingParsedEvent(null);
+        }}
       />
     </View>
   );

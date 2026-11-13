@@ -41,9 +41,11 @@ CREATE TABLE IF NOT EXISTS public.trip_departure_alerts (
 -- Enable RLS for trip departure alerts
 ALTER TABLE public.trip_departure_alerts ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Users can access their own departure alerts" ON public.trip_departure_alerts;
 CREATE POLICY "Users can access their own departure alerts"
   ON public.trip_departure_alerts FOR ALL
-  USING (auth.uid()::text = user_id);
+  USING (auth.uid()::text = user_id OR user_id = 'demo-user-123')
+  WITH CHECK (auth.uid()::text = user_id OR user_id = 'demo-user-123');
 
 -- Indexing for fast retrieval
 CREATE INDEX IF NOT EXISTS idx_departure_alerts_user_id ON public.trip_departure_alerts(user_id);
@@ -110,3 +112,70 @@ CREATE POLICY "Publishers Update App Releases"
   ON storage.objects FOR UPDATE
   TO public
   USING (bucket_id = 'app-releases');
+
+
+-- 5. Create User Events Table (Persistent Chatbot & Calendar Schedules)
+CREATE TABLE IF NOT EXISTS public.user_events (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  destination TEXT NOT NULL,
+  event_datetime TIMESTAMPTZ NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('one_time', 'repetitional')),
+  recurrence_rule TEXT,
+  google_event_id TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Ensure column exists if table was previously created
+ALTER TABLE public.user_events ADD COLUMN IF NOT EXISTS google_event_id TEXT;
+
+-- Enable RLS for user_events
+ALTER TABLE public.user_events ENABLE ROW LEVEL SECURITY;
+
+-- Drop previous policies if re-running
+DROP POLICY IF EXISTS "Users can select own events" ON public.user_events;
+DROP POLICY IF EXISTS "Users can insert own events" ON public.user_events;
+DROP POLICY IF EXISTS "Users can update own events" ON public.user_events;
+DROP POLICY IF EXISTS "Users can delete own events" ON public.user_events;
+
+-- RLS Policies: Authenticated users view/manage their own rows; Demo Mode also supported
+CREATE POLICY "Users can select own events"
+  ON public.user_events FOR SELECT
+  USING (auth.uid()::text = user_id OR user_id = 'demo-user-123');
+
+CREATE POLICY "Users can insert own events"
+  ON public.user_events FOR INSERT
+  WITH CHECK (auth.uid()::text = user_id OR user_id = 'demo-user-123');
+
+CREATE POLICY "Users can update own events"
+  ON public.user_events FOR UPDATE
+  USING (auth.uid()::text = user_id OR user_id = 'demo-user-123');
+
+CREATE POLICY "Users can delete own events"
+  ON public.user_events FOR DELETE
+  USING (auth.uid()::text = user_id OR user_id = 'demo-user-123');
+
+-- Indexes for performance
+CREATE INDEX IF NOT EXISTS idx_user_events_user_id ON public.user_events(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_events_datetime ON public.user_events(event_datetime);
+
+
+-- 6. Create User Settings Table (Home Location & Departure Prep Buffer)
+CREATE TABLE IF NOT EXISTS public.user_settings (
+  user_id TEXT PRIMARY KEY,
+  home_location TEXT DEFAULT 'Bashundhara R/A, Dhaka',
+  prep_buffer INT DEFAULT 15,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Enable RLS for user_settings
+ALTER TABLE public.user_settings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can manage own settings" ON public.user_settings;
+CREATE POLICY "Users can manage own settings"
+  ON public.user_settings FOR ALL
+  USING (auth.uid()::text = user_id OR user_id = 'demo-user-123')
+  WITH CHECK (auth.uid()::text = user_id OR user_id = 'demo-user-123');
+
+CREATE INDEX IF NOT EXISTS idx_user_settings_user_id ON public.user_settings(user_id);

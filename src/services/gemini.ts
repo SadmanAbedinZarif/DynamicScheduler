@@ -1,4 +1,4 @@
-import { CalendarEvent, WeatherCondition, TrafficRouteInfo, GeminiContextAnalysis, ChatMessage, ChatContext, VoiceScheduleResult } from '../types';
+import { CalendarEvent, WeatherCondition, TrafficRouteInfo, GeminiContextAnalysis, ChatMessage, ChatContext, VoiceScheduleResult, ChatbotParsedEvent, ChatbotReplyResult } from '../types';
 import { getStoredSettings } from './storage';
 
 const CANDIDATE_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest'];
@@ -221,17 +221,266 @@ Write a clear, concise 2-sentence explanation advising the user to depart by ${d
 };
 
 /**
- * Send interactive chat query to Gemini AI with comprehensive schedule, weather, and traffic context
+ * Robust heuristic parser for chat messages when Gemini is offline or returns free text
+ */
+export const parseChatEventHeuristically = (
+  userQuery: string,
+  nowDate: Date = new Date()
+): ChatbotReplyResult => {
+  const lower = userQuery.toLowerCase().trim();
+  console.log('[Chatbot] Running strict heuristic parser on query:', userQuery);
+
+  const daysMap: Record<string, number> = {
+    sunday: 0,
+    sun: 0,
+    monday: 1,
+    mon: 1,
+    tuesday: 2,
+    tue: 2,
+    wednesday: 3,
+    wed: 3,
+    thursday: 4,
+    thu: 4,
+    friday: 5,
+    fri: 5,
+    saturday: 6,
+    sat: 6,
+  };
+
+  const hasEventKeyword =
+    lower.includes('class') ||
+    lower.includes('meeting') ||
+    lower.includes('exam') ||
+    lower.includes('trip') ||
+    lower.includes('appointment') ||
+    lower.includes('schedule') ||
+    lower.includes('routine') ||
+    lower.includes('seminar') ||
+    lower.includes('lab') ||
+    lower.includes('visit') ||
+    lower.includes('at ') ||
+    lower.includes('to ');
+
+  // Match time formats: '8 AM', '8:30 am', '8am', '14:00', '2 PM'
+  const timeMatch = lower.match(/(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
+
+  if (hasEventKeyword && timeMatch) {
+    let hour = parseInt(timeMatch[1], 10);
+    const minute = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
+    const meridiem = timeMatch[3]?.toLowerCase();
+
+    if (meridiem === 'pm' && hour < 12) hour += 12;
+    if (meridiem === 'am' && hour === 12) hour = 0;
+
+    // Detect all mentioned weekdays: e.g. "every Sunday and Tuesday" -> [0, 2]
+    const mentionedWeekdays: number[] = [];
+    for (const [dayName, dayIndex] of Object.entries(daysMap)) {
+      const regex = new RegExp(`\\b${dayName}\\b`, 'i');
+      if (regex.test(lower)) {
+        if (!mentionedWeekdays.includes(dayIndex)) {
+          mentionedWeekdays.push(dayIndex);
+        }
+      }
+    }
+    mentionedWeekdays.sort((a, b) => a - b);
+
+    // Primary target day offset calculation
+    let targetDayOffset = 0;
+    let primaryDayIndex = mentionedWeekdays.length > 0 ? mentionedWeekdays[0] : nowDate.getDay();
+
+    if (mentionedWeekdays.length > 0) {
+      const currentDayIndex = nowDate.getDay();
+      targetDayOffset = (primaryDayIndex - currentDayIndex + 7) % 7;
+      if (targetDayOffset === 0) {
+        const nowMinutes = nowDate.getHours() * 60 + nowDate.getMinutes();
+        if (hour * 60 + minute <= nowMinutes && !lower.includes('today')) {
+          targetDayOffset = 7;
+        }
+      }
+    } else {
+      if (lower.includes('tomorrow')) {
+        targetDayOffset = 1;
+      } else if (lower.includes('day after tomorrow')) {
+        targetDayOffset = 2;
+      } else if (lower.includes('today')) {
+        targetDayOffset = 0;
+      } else {
+        const nowMinutes = nowDate.getHours() * 60 + nowDate.getMinutes();
+        if (hour * 60 + minute <= nowMinutes) {
+          targetDayOffset = 1;
+        }
+      }
+    }
+
+    const targetDateObj = new Date(
+      nowDate.getFullYear(),
+      nowDate.getMonth(),
+      nowDate.getDate() + targetDayOffset,
+      hour,
+      minute,
+      0,
+      0
+    );
+
+    const yearStr = targetDateObj.getFullYear();
+    const monthStr = String(targetDateObj.getMonth() + 1).padStart(2, '0');
+    const dayStr = String(targetDateObj.getDate()).padStart(2, '0');
+    const dateFormatted = `${yearStr}-${monthStr}-${dayStr}`;
+    const timeFormatted = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+
+    // Extract destination in Dhaka
+    let destination = 'North South University';
+    const knownPlaces: Record<string, string> = {
+      'nsu': 'North South University',
+      'north south university': 'North South University',
+      'aiub': 'AIUB, Kuratoli',
+      'iub': 'Independent University Bangladesh',
+      'brac': 'BRAC University, Merul Badda',
+      'uiu': 'United International University',
+      'buet': 'BUET, Palashi',
+      'dhaka university': 'University of Dhaka',
+      'du': 'University of Dhaka',
+      'dhanmondi': 'Dhanmondi, Dhaka',
+      'gulshan': 'Gulshan, Dhaka',
+      'banani': 'Banani, Dhaka',
+      'mirpur': 'Mirpur, Dhaka',
+      'uttara': 'Uttara, Dhaka',
+      'motijheel': 'Motijheel, Dhaka',
+      'mohakhali': 'Mohakhali, Dhaka',
+      'airport': 'Hazrat Shahjalal International Airport',
+      'manikganj': 'Manikganj',
+    };
+
+    for (const [key, name] of Object.entries(knownPlaces)) {
+      if (lower.includes(key)) {
+        destination = name;
+        break;
+      }
+    }
+
+    // STRICT REPEAT VS ONE-TIME PARSING RULES:
+    // 1. Explicit Repeat: message says "every Sunday", "each Tuesday", "weekly", "repeat"
+    const isExplicitRepeat =
+      lower.includes('every ') ||
+      lower.includes('each ') ||
+      lower.includes('weekly') ||
+      lower.includes('repeat') ||
+      lower.includes('repeating');
+
+    // 2. Explicit Single Date: "tomorrow", "this Thursday", "on 20 Nov", "today", "just this", "only once"
+    const isExplicitSingle =
+      lower.includes('tomorrow') ||
+      lower.includes('today') ||
+      lower.includes('this week') ||
+      lower.includes('this ') ||
+      lower.includes('on ') ||
+      lower.includes('just this') ||
+      lower.includes('only this') ||
+      lower.includes('once') ||
+      lower.includes('one time') ||
+      lower.includes('one-time');
+
+    let type: 'one_time' | 'repetitional' | null = null;
+    let selectedWeekdays: number[] | undefined = undefined;
+
+    if (isExplicitRepeat && mentionedWeekdays.length > 0) {
+      type = 'repetitional';
+      selectedWeekdays = mentionedWeekdays;
+    } else if (isExplicitSingle && !isExplicitRepeat) {
+      type = 'one_time';
+      selectedWeekdays = [];
+    } else {
+      // Unclear (e.g. "Sunday 8 AM class at NSU" without "every" or "this")
+      // Set type = null so the existing popup asks the user before saving!
+      type = null;
+      selectedWeekdays = mentionedWeekdays.length > 0 ? mentionedWeekdays : [targetDateObj.getDay()];
+    }
+
+    let title = 'University Class';
+    if (lower.includes('meeting')) title = `Meeting at ${destination.split(',')[0]}`;
+    else if (lower.includes('exam')) title = `Exam at ${destination.split(',')[0]}`;
+    else if (lower.includes('class')) title = `Class at ${destination.split(',')[0]}`;
+    else title = `Trip to ${destination.split(',')[0]}`;
+
+    const time12h = targetDateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const dayDisplay = targetDateObj.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+
+    let reply = `I've noted your **${title}** on **${dayDisplay}** at **${time12h}** (📍 ${destination}).`;
+    if (type === 'repetitional') {
+      reply += ' Setting up weekly recurring schedule for the 14-week semester!';
+    } else if (type === 'one_time') {
+      reply += ' Adding as a single one-time event to your schedule.';
+    } else {
+      reply += ' Please confirm whether this is a One-Time event or a Weekly routine in the popup.';
+    }
+
+    const detectedEvent: ChatbotParsedEvent = {
+      title,
+      destination,
+      date: dateFormatted,
+      time: timeFormatted,
+      type,
+      selectedWeekdays,
+    };
+
+    console.log('[Chatbot] Extracted event via heuristic parser:', detectedEvent);
+    return {
+      reply,
+      detectedEvent,
+    };
+  }
+
+  // Non-event queries: weather, traffic, schedule checks
+  if (
+    lower.includes('schedule') ||
+    lower.includes('event') ||
+    lower.includes('calendar') ||
+    lower.includes('upcoming')
+  ) {
+    return {
+      reply: 'You can view all upcoming events in your Schedule section below. Ask me to schedule a class, trip, or meeting anytime!',
+      detectedEvent: null,
+    };
+  }
+
+  if (lower.includes('rain') || lower.includes('weather')) {
+    return {
+      reply: 'Weather conditions are currently normal along your primary routes. Stay alert for any sudden changes.',
+      detectedEvent: null,
+    };
+  }
+
+  if (lower.includes('traffic') || lower.includes('delay')) {
+    return {
+      reply: 'Traffic is flowing smoothly along your primary route. Let me know if you would like me to schedule a departure alarm!',
+      detectedEvent: null,
+    };
+  }
+
+  return {
+    reply: "I'm your DynamicScheduler Copilot. Tell me your schedule (e.g. \"tomorrow 8 AM class at NSU\" or \"every Sunday and Tuesday 8 AM class at NSU\") anytime!",
+    detectedEvent: null,
+  };
+};
+
+/**
+ * Send interactive chat query to Gemini AI with comprehensive schedule, weather, and traffic context.
+ * Returns structured JSON containing conversational reply AND detectedEvent parameters when scheduling.
  */
 export const sendGeminiChatMessage = async (
   userQuery: string,
   history: ChatMessage[],
   context: ChatContext
-): Promise<string> => {
+): Promise<ChatbotReplyResult> => {
+  console.log('[Chatbot] Raw user query received:', userQuery);
   const settings = await getStoredSettings();
   const userName = context.user.name || 'User';
   const now = new Date();
   const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const currentDayName = days[now.getDay()];
+  const currentDateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
   // Format events list
   const eventsListText =
@@ -266,12 +515,14 @@ export const sendGeminiChatMessage = async (
       }m buffer)`
     : 'No active departure calculated yet.';
 
+  // 1. Try Gemini AI with structured JSON schema
   if (settings.geminiApiKey && settings.geminiApiKey.trim().length > 10) {
     const prompt = `You are DynamicScheduler AI, an intelligent personal schedule and commute assistant for ${userName}.
+Current date: ${currentDayName}, ${currentDateStr}.
 Current time: ${timeStr}.
-User's phone GPS location: ${context.location?.address || 'Current location'}.
+User's phone GPS location: ${context.location?.address || 'Bashundhara R/A, Dhaka'}.
 
-SCHEDULE (Google Calendar Events):
+SCHEDULE (Active Events):
 ${eventsListText}
 
 LIVE COMMUTE CONTEXT:
@@ -281,14 +532,35 @@ LIVE COMMUTE CONTEXT:
 
 User Query: "${userQuery}"
 
-Instructions:
-- Provide an articulate, helpful, conversational answer directly addressing the user's query.
-- If the user asks "Check my upcoming schedule" or about their meetings/schedule:
-  1. Clearly list upcoming events with start times and locations in clean bullet points.
-  2. Emphasize the next immediate event.
-  3. Include practical departure guidance based on current weather (rain) and traffic delays.
-- If they ask about weather, traffic, or departure times, answer with accurate context from the data above.
-- Keep the tone executive, warm, and concise (under 120 words).`;
+Task:
+1. Provide a warm, conversational, executive reply directly addressing the user's query.
+2. Determine if the user is asking to schedule, add, or mentions an event/trip/class/meeting (e.g. "Sunday 8 AM class at NSU", "every Sunday and Tuesday at 8 AM", "Tomorrow 4 PM meeting in Dhanmondi", "Exam next Tuesday at 10 AM").
+3. If an event is mentioned, extract structured fields:
+   - "title": Short descriptive title (e.g. "Class at NSU", "Meeting in Dhanmondi").
+   - "destination": The place or landmark in Dhaka (e.g. "North South University", "Dhanmondi").
+   - "date": Target date in strict YYYY-MM-DD format based on today (${currentDateStr}, ${currentDayName}). E.g. if user says "every Sunday and Tuesday", use the upcoming Sunday as the initial anchor date.
+   - "time": Target start time in 24h format "HH:mm" (e.g. "08:00", "16:30").
+   - "type": "one_time" | "repetitional" | null:
+     * CRITICAL RULE: Default behaviour must be ONE-TIME. Never create repeating events unless the user EXPLICITLY chose repeat!
+     * Set "repetitional" ONLY if the message clearly says repeat ("every Sunday", "each Tuesday", "weekly", "every Sunday and Tuesday").
+     * Set "one_time" if the message clearly says a single date ("tomorrow", "this Thursday", "on 20 Nov", "today", "just once").
+     * Set null if it is unclear (e.g. "Sunday 8 AM class at NSU" without the word "every" or "this") so that the user can pick in the popup before saving anything!
+   - "selectedWeekdays": Array of weekday numbers mentioned (0=Sunday, 1=Monday, 2=Tuesday, 3=Wednesday, 4=Thursday, 5=Friday, 6=Saturday). E.g. for "every Sunday and Tuesday", return [0, 2].
+4. If NO event is mentioned (e.g. user is asking about weather, traffic, or casual chat), "detectedEvent" must be null.
+
+Respond strictly in valid JSON matching this schema:
+{
+  "reply": "Conversational reply to display to user",
+  "detectedEvent": {
+    "title": "string",
+    "destination": "string",
+    "date": "YYYY-MM-DD",
+    "time": "HH:mm",
+    "type": "one_time" | "repetitional" | null,
+    "selectedWeekdays": [0, 2]
+  }
+}
+(If no event is detected, "detectedEvent" must be null).`;
 
     for (const model of CANDIDATE_MODELS) {
       try {
@@ -304,16 +576,46 @@ Instructions:
             },
             body: JSON.stringify({
               contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { maxOutputTokens: 300, temperature: 0.6 },
+              generationConfig: {
+                maxOutputTokens: 350,
+                temperature: 0.1,
+                responseMimeType: 'application/json',
+              },
             }),
           }
         );
 
         if (response.ok) {
           const json = await response.json();
-          const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (text && text.trim().length > 0) {
-            return text.trim();
+          const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (rawText) {
+            const cleanText = rawText.replace(/```json|```/g, '').trim();
+            const parsed = JSON.parse(cleanText);
+            console.log('[Chatbot] Gemini response parsed successfully:', parsed);
+
+            let detectedEvent: ChatbotParsedEvent | null = null;
+            if (parsed.detectedEvent && parsed.detectedEvent.title && parsed.detectedEvent.time) {
+              const parsedWeekdays = Array.isArray(parsed.detectedEvent.selectedWeekdays)
+                ? parsed.detectedEvent.selectedWeekdays.filter((n: any) => typeof n === 'number' && n >= 0 && n <= 6)
+                : undefined;
+
+              detectedEvent = {
+                title: parsed.detectedEvent.title,
+                destination: parsed.detectedEvent.destination || 'North South University',
+                date: parsed.detectedEvent.date || currentDateStr,
+                time: parsed.detectedEvent.time,
+                type: parsed.detectedEvent.type === 'one_time' || parsed.detectedEvent.type === 'repetitional'
+                  ? parsed.detectedEvent.type
+                  : null,
+                selectedWeekdays: parsedWeekdays,
+              };
+              console.log('[Chatbot] Valid structured event detected by Gemini:', detectedEvent);
+            }
+
+            return {
+              reply: parsed.reply || "I've processed your request.",
+              detectedEvent,
+            };
           }
         }
       } catch (err) {
@@ -322,59 +624,10 @@ Instructions:
     }
   }
 
-  // High-fidelity algorithmic fallback
-  const lowerQuery = userQuery.toLowerCase();
-  if (
-    lowerQuery.includes('schedule') ||
-    lowerQuery.includes('event') ||
-    lowerQuery.includes('calendar') ||
-    lowerQuery.includes('upcoming')
-  ) {
-    if (context.events.length === 0) {
-      return `You have no upcoming events on your schedule today, ${userName}. Your calendar is completely clear!`;
-    }
-    const lines = context.events.map((e, idx) => {
-      const time = new Date(e.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      return `${idx + 1}. **${e.title}** at ${time}\n   📍 ${e.location || 'Meeting Office'}`;
-    });
-    return `Here is your upcoming schedule for today, ${userName}:\n\n${lines.join(
-      '\n\n'
-    )}\n\n💡 *Tip: Your next destination is "${context.events[0].title}". ${
-      context.weather?.hasRain
-        ? 'Carry an umbrella, rain is reported on your route!'
-        : 'Weather is clear for travel.'
-    }*`;
-  }
-
-  if (lowerQuery.includes('rain') || lowerQuery.includes('weather')) {
-    return context.weather
-      ? `Current weather is ${context.weather.temperatureC}°C (${context.weather.condition}). ${
-          context.weather.hasRain
-            ? `Rain is active with ${context.weather.precipitationProbability}% precipitation probability.`
-            : 'No rain is expected on your current route.'
-        }`
-      : 'Weather conditions are currently normal with no rain alerts.';
-  }
-
-  if (lowerQuery.includes('traffic') || lowerQuery.includes('delay')) {
-    return context.traffic
-      ? `Live traffic condition is ${context.traffic.trafficCondition}. Estimated travel time is ${
-          context.traffic.durationInTrafficMinutes
-        } mins (${
-          context.traffic.trafficDelayMinutes > 0
-            ? `+${context.traffic.trafficDelayMinutes} mins traffic delay`
-            : 'flowing smoothly'
-        }).`
-      : 'Live traffic is flowing normally along your primary route.';
-  }
-
-  return `I'm monitoring your calendar, live GPS location, and weather. You currently have ${context.events.length} upcoming events today. Ask me to "Check my upcoming schedule" or inquire about traffic and weather anytime!`;
+  // 2. Zero-key heuristic parser fallback
+  return parseChatEventHeuristically(userQuery, now);
 };
 
-/**
- * Parses natural language voice commands to extract event schedule parameters:
- * Destination, target arrival time, and title, with zero-key fallback.
- */
 export const parseVoiceScheduleCommand = async (
   transcript: string,
   nowDate: Date = new Date()

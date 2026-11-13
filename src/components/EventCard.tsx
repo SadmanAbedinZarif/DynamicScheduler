@@ -8,9 +8,10 @@ interface EventCardProps {
   event: CalendarEvent;
   isSelected: boolean;
   onSelect: (event: CalendarEvent) => void;
+  onDelete?: (event: CalendarEvent) => void;
 }
 
-export const EventCard: React.FC<EventCardProps> = ({ event, isSelected, onSelect }) => {
+export const EventCard: React.FC<EventCardProps> = ({ event, isSelected, onSelect, onDelete }) => {
   const startDate = new Date(event.start);
   const timeString = startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   const dateString = startDate.toLocaleDateString([], { month: 'short', day: 'numeric' });
@@ -29,11 +30,33 @@ export const EventCard: React.FC<EventCardProps> = ({ event, isSelected, onSelec
           </Text>
         </View>
 
-        {isSelected && (
-          <View style={styles.activeBadge}>
-            <Text style={styles.activeBadgeText}>ACTIVE</Text>
-          </View>
-        )}
+        <View style={styles.badgeRow}>
+          {event.type === 'repetitional' && (
+            <View style={styles.weeklyBadge}>
+              <Text style={styles.weeklyBadgeText}>WEEKLY</Text>
+            </View>
+          )}
+
+          {isSelected && (
+            <View style={styles.activeBadge}>
+              <Text style={styles.activeBadgeText}>ACTIVE</Text>
+            </View>
+          )}
+
+          {onDelete && (
+            <TouchableOpacity
+              onPress={(e) => {
+                e.stopPropagation();
+                onDelete(event);
+              }}
+              style={styles.deleteBtn}
+              activeOpacity={0.7}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="trash-outline" size={13} color={theme.colors.textMuted} />
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       <Text style={styles.title} numberOfLines={2}>
@@ -56,7 +79,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 11,
     marginRight: 10,
-    width: 235,
+    width: 245,
     borderWidth: 1,
     borderColor: theme.colors.border,
     ...theme.shadows.card,
@@ -92,6 +115,22 @@ const styles = StyleSheet.create({
   selectedTimeText: {
     color: theme.colors.primaryText,
   },
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  weeklyBadge: {
+    backgroundColor: '#EEF2FF',
+    paddingHorizontal: 5,
+    paddingVertical: 1.5,
+    borderRadius: 4,
+  },
+  weeklyBadgeText: {
+    color: theme.colors.primary,
+    fontSize: 8.5,
+    fontWeight: '800',
+  },
   activeBadge: {
     backgroundColor: theme.colors.primary,
     paddingHorizontal: 6,
@@ -103,6 +142,10 @@ const styles = StyleSheet.create({
     fontSize: 9,
     fontWeight: '800',
     letterSpacing: 0.4,
+  },
+  deleteBtn: {
+    padding: 2,
+    marginLeft: 2,
   },
   title: {
     color: theme.colors.textPrimary,
