@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppSettings, UserProfile, DepartureAlarm, UserSettingsRecord, CalendarSyncStatus } from '../types';
+import { AppSettings, UserProfile, DepartureAlarm, UserSettingsRecord, CalendarSyncStatus, CommuteMode } from '../types';
 import { DEFAULT_SETTINGS, STORAGE_KEYS } from '../config/constants';
 
 export const getStoredSettings = async (): Promise<AppSettings> => {
@@ -169,6 +169,26 @@ export const saveStoredCalendarSyncStatus = async (status: CalendarSyncStatus): 
     await AsyncStorage.setItem(STORAGE_KEYS.CALENDAR_SYNC_STATUS, status);
   } catch (error) {
     console.error('Failed to save calendar sync status:', error);
+  }
+};
+
+export const getStoredCommuteMode = async (): Promise<CommuteMode> => {
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEYS.COMMUTE_MODE);
+    if (raw === 'motorcycle' || raw === 'transit' || raw === 'walking' || raw === 'car') {
+      return raw;
+    }
+    return 'car';
+  } catch {
+    return 'car';
+  }
+};
+
+export const saveStoredCommuteMode = async (mode: CommuteMode): Promise<void> => {
+  try {
+    await AsyncStorage.setItem(STORAGE_KEYS.COMMUTE_MODE, mode);
+  } catch (error) {
+    console.error('Failed to save commute mode:', error);
   }
 };
 

@@ -7,7 +7,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { signInWithGoogle, signInWithDemo } from '../services/supabase';
+import { signInWithGoogle } from '../services/supabase';
 import { UserProfile } from '../types';
 import { theme } from '../config/theme';
 
@@ -21,7 +21,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   onLoginSuccess,
 }) => {
   const [loadingGoogle, setLoadingGoogle] = useState(false);
-  const [loadingDemo, setLoadingDemo] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleGoogleSignIn = async () => {
@@ -36,23 +35,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       }
     } catch (err: any) {
       setErrorMessage(
-        err?.message || 'Google Sign-In failed. Please check your Supabase setup or use Demo Mode.'
+        err?.message || 'Google Sign-In failed. Please try again.'
       );
     } finally {
       setLoadingGoogle(false);
-    }
-  };
-
-  const handleDemoSignIn = async () => {
-    setLoadingDemo(true);
-    setErrorMessage(null);
-    try {
-      const user = await signInWithDemo();
-      onLoginSuccess(user);
-    } catch (e: any) {
-      setErrorMessage(e?.message || 'Demo login failed');
-    } finally {
-      setLoadingDemo(false);
     }
   };
 
@@ -78,12 +64,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
           </View>
         )}
 
-        {/* Action Buttons: Sign in with Google & Demo Mode Only */}
+        {/* Action Button: Sign in with Google */}
         <View style={styles.actionSection}>
           <TouchableOpacity
             style={styles.googleBtn}
             onPress={handleGoogleSignIn}
-            disabled={loadingGoogle || loadingDemo}
+            disabled={loadingGoogle}
             activeOpacity={0.85}
           >
             {loadingGoogle ? (
@@ -92,22 +78,6 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
               <>
                 <MaterialCommunityIcons name="google" size={18} color="#EA4335" />
                 <Text style={styles.googleBtnText}>Sign in with Google</Text>
-              </>
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.demoBtn}
-            onPress={handleDemoSignIn}
-            disabled={loadingGoogle || loadingDemo}
-            activeOpacity={0.85}
-          >
-            {loadingDemo ? (
-              <ActivityIndicator color={theme.colors.textInverse} />
-            ) : (
-              <>
-                <MaterialCommunityIcons name="flash" size={16} color={theme.colors.textInverse} />
-                <Text style={styles.demoBtnText}>Launch Instant Demo</Text>
               </>
             )}
           </TouchableOpacity>
@@ -190,20 +160,6 @@ const styles = StyleSheet.create({
   },
   googleBtnText: {
     color: theme.colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  demoBtn: {
-    backgroundColor: theme.colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: 12,
-    gap: 8,
-  },
-  demoBtnText: {
-    color: theme.colors.textInverse,
     fontSize: 14,
     fontWeight: '700',
   },

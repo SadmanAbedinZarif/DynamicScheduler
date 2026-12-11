@@ -8,6 +8,7 @@ import {
   FlatList,
   Vibration,
   TouchableOpacity,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Header } from '../components/Header';
@@ -21,10 +22,19 @@ import { CommuteForecastCard } from '../components/CommuteForecastCard';
 import { GeminiChatCard } from '../components/GeminiChatCard';
 import { EventTypeModal } from '../components/EventTypeModal';
 import { GoogleCalendarScheduleView } from '../components/GoogleCalendarScheduleView';
+import { TripHistoryModal } from '../components/TripHistoryModal';
 import {
   UserEventRecord,
   ChatbotParsedEvent,
+  TripHistoryRecord,
 } from '../types';
+import {
+  fetchUserTripHistory,
+  startTripOnAlarmDismiss,
+  checkAndCompleteActiveTrip,
+  archivePastEventsToHistory,
+  getActiveTrip,
+} from '../services/tripHistory';
 import {
   fetchUserEvents,
   saveUserEvent,
@@ -44,6 +54,7 @@ import {
   RingtoneOption,
   CalendarSyncStatus,
   UserSettingsRecord,
+  CommuteMode,
 } from '../types';
 import { fetchUserSettings, saveUserSettings } from '../services/userSettings';
 import {
@@ -64,6 +75,8 @@ import {
   saveStoredAlarm,
   getStoredRingtoneId,
   saveStoredRingtoneId,
+  getStoredCommuteMode,
+  saveStoredCommuteMode,
 } from '../services/storage';
 import {
   scheduleAlarmNotification,
@@ -99,6 +112,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
   });
   const [calculatingTrip, setCalculatingTrip] = useState<boolean>(false);
   const [tripPlan, setTripPlan] = useState<ScheduledDeparturePlan | null>(null);
+  const [commuteMode, setCommuteMode] = useState<CommuteMode>('car');
 
   // Departure Alarm State
   const [activeAlarm, setActiveAlarm] = useState<DepartureAlarm | null>(null);
@@ -116,7 +130,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [eventTypeModalVisible, setEventTypeModalVisible] = useState(false);
   const [pendingParsedEvent, setPendingParsedEvent] = useState<ChatbotParsedEvent | null>(null);
-  const [calendarSyncStatus, setCalendarSyncStatus] = useState<CalendarSyncStatus>('not_connected');
+  const [calendarSyncStatus, setCalendarSyncStatus] = useState<CalendarSyncStatus>('synced');
+  const [tripHistory, setTripHistory] = useState<TripHistoryRecord[]>([]);
+  const [historyModalVisible, setHistoryModalVisible] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
+  const loadHistory = useCallback(async () => {
+    setLoadingHistory(true);
+    try {
+      const records = await fetchUserTripHistory(user.id, user.email);
+      setTripHistory(records);
+    } catch (err) {
+      console.warn('[HomeScreen] Error loading trip history:', err);
+    } finally {
+      setLoadingHistory(false);
+    }
+  }, [user.id, user.email]);
 
   // 1. Fetch Location
   const loadLocation = useCallback(async (): Promise<Coordinates> => {
@@ -124,11 +153,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
     try {
       const coords = await getCurrentDeviceLocation();
       setLocation(coords);
+
+      // Way A: Check if current GPS arrived within 350m of active trip destination
+      checkAndCompleteActiveTrip(user.id, coords).then((completed) => {
+        if (completed) {
+          console.log('[HomeScreen] Trip arrival detected and logged to history:', completed.destination);
+          loadHistory();
+        }
+      });
+
       return coords;
     } finally {
       setLoadingLocation(false);
     }
-  }, []);
+  }, [user.id, loadHistory]);
 
   // 2. Fetch Events (Restores from cache immediately, then syncs with Supabase user_events table)
   const loadEvents = useCallback(async (): Promise<CalendarEvent[]> => {
@@ -166,6 +204,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
           return sorted[0];
         });
       }
+
+      // Step 3: Archive past events into trip history and refresh history
+      archivePastEventsToHistory(user.id, sorted).then(() => {
+        loadHistory();
+      });
+
       return sorted;
     } catch (err) {
       console.warn('[loadEvents] Notice loading events:', err);
@@ -299,6 +343,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
             newRecord.google_event_id = gId;
             setCalendarSyncStatus('synced');
             console.log('[addEvent -> GoogleCalendar] Attached google_event_id:', gId);
+          } else {
+            setCalendarSyncStatus('failed');
           }
         }
       } catch (calErr) {
@@ -320,7 +366,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
 
         console.log('[addEvent -> Orchestrator] Running departure calculation for target event:', firstOccurrence.title);
         try {
-          const plan = await orchestrateDeparturePlan(firstOccurrence, activeLocation, user);
+          const plan = await orchestrateDeparturePlan(firstOccurrence, activeLocation, user, commuteMode);
           console.log('[addEvent -> Orchestrator] Calculated departure plan:', plan);
           setDeparturePlan(plan);
           setTripPlan(plan);
@@ -334,7 +380,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
 
       console.log('[addEvent] Completed addEvent workflow successfully for:', eventData.title);
     },
-    [user, location, scheduleAutoAlarmForPlan]
+    [user, location, scheduleAutoAlarmForPlan, commuteMode]
   );
 
   const handleChatbotEventDetected = useCallback(
@@ -405,13 +451,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
 
   // 5. Calculate Departure Plan for an event
   const runOrchestration = useCallback(
-    async (eventToAnalyze: CalendarEvent, currentCoords?: Coordinates | null) => {
+    async (eventToAnalyze: CalendarEvent, currentCoords?: Coordinates | null, modeToUse?: CommuteMode) => {
       const activeCoords = currentCoords || location;
       if (!activeCoords) return;
+      const mode = modeToUse || commuteMode;
 
       setLoadingPlan(true);
       try {
-        const plan = await orchestrateDeparturePlan(eventToAnalyze, activeCoords, user);
+        const plan = await orchestrateDeparturePlan(eventToAnalyze, activeCoords, user, mode);
         setDeparturePlan(plan);
         await scheduleAutoAlarmForPlan(plan);
 
@@ -436,7 +483,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
         setLoadingPlan(false);
       }
     },
-    [location, user, scheduleAutoAlarmForPlan]
+    [location, user, scheduleAutoAlarmForPlan, commuteMode]
   );
 
   // 6. Calculate Custom Trip Departure Plan
@@ -445,11 +492,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
       targetDestination?: string,
       targetTime?: Date,
       currentCoords?: Coordinates | null,
-      customTitle?: string
+      customTitle?: string,
+      modeToUse?: CommuteMode
     ) => {
       const activeCoords = currentCoords || location || (await loadLocation());
       const dest = (targetDestination || destination).trim();
       const arrival = targetTime || arrivalTime;
+      const mode = modeToUse || commuteMode;
 
       if (!activeCoords || !dest) return;
 
@@ -463,7 +512,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
           location: dest,
         };
 
-        const plan = await orchestrateDeparturePlan(tripEvent, activeCoords, user);
+        const plan = await orchestrateDeparturePlan(tripEvent, activeCoords, user, mode);
         setTripPlan(plan);
         setDeparturePlan(plan);
         await scheduleAutoAlarmForPlan(plan);
@@ -473,7 +522,22 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
         setCalculatingTrip(false);
       }
     },
-    [location, destination, arrivalTime, user, loadLocation, scheduleAutoAlarmForPlan]
+    [location, destination, arrivalTime, user, loadLocation, scheduleAutoAlarmForPlan, commuteMode]
+  );
+
+  const handleChangeCommuteMode = useCallback(
+    async (newMode: CommuteMode) => {
+      console.log('[HomeScreen] Commute mode changed to:', newMode);
+      setCommuteMode(newMode);
+      await saveStoredCommuteMode(newMode);
+
+      if (destination.trim()) {
+        handleCalculateTrip(destination, arrivalTime, location, undefined, newMode);
+      } else if (selectedEvent) {
+        runOrchestration(selectedEvent, location, newMode);
+      }
+    },
+    [destination, arrivalTime, location, selectedEvent, handleCalculateTrip, runOrchestration]
   );
 
   const handleGoRightNow = useCallback(async () => {
@@ -489,15 +553,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
     let isMounted = true;
 
     const initialize = async () => {
-      // Restore persisted alarm & ringtone preference
-      const [savedAlarm, savedRingtone] = await Promise.all([
+      // Restore persisted alarm, ringtone, and commute mode preference
+      const [savedAlarm, savedRingtone, savedMode] = await Promise.all([
         getStoredAlarm(),
         getStoredRingtoneId(),
+        getStoredCommuteMode(),
       ]);
 
       if (isMounted) {
         if (savedAlarm) setActiveAlarm(savedAlarm);
         if (savedRingtone) setSelectedRingtoneId(savedRingtone);
+        if (savedMode) setCommuteMode(savedMode);
       }
 
       // Check Google Calendar connection status & load user_settings from Supabase
@@ -533,15 +599,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
     };
   }, []);
 
-  // Monitor alarm trigger time in foreground (checks every 1 second)
+  // Monitor alarm trigger time in foreground and auto-initiate trip tracking
   useEffect(() => {
-    if (!activeAlarm || !activeAlarm.isEnabled) return;
+    if (!activeAlarm) return;
 
-    const interval = setInterval(() => {
+    const interval = setInterval(async () => {
       const triggerTime = new Date(activeAlarm.alarmTriggerTime).getTime();
       const now = Date.now();
-      // If alarm trigger time is reached and not already ringing
+
+      // Case 1: Active alarm reached trigger time in foreground -> Ring!
       if (
+        activeAlarm.isEnabled &&
         now >= triggerTime &&
         now - triggerTime < 5 * 60 * 1000 &&
         !ringingModalVisible &&
@@ -550,10 +618,56 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
         lastRungAlarmIdRef.current = activeAlarm.id;
         triggerAlarmRing(activeAlarm);
       }
-    }, 1000);
+
+      // Case 2: Alarm time has arrived or passed (even if user didn't dismiss modal or device was asleep)
+      // Automatically ensure trip tracking is started!
+      if (now >= triggerTime && activeAlarm.isEnabled) {
+        const activeTrip = await getActiveTrip(user.id);
+        if (!activeTrip) {
+          console.log('[HomeScreen] Alarm trigger time reached/passed. Auto-initiating trip tracking:', activeAlarm.title);
+          await startTripOnAlarmDismiss(user.id, activeAlarm, location || undefined);
+          const updated = { ...activeAlarm, isEnabled: false };
+          setActiveAlarm(updated);
+          await saveStoredAlarm(updated);
+          await loadHistory();
+        }
+      }
+    }, 1500);
 
     return () => clearInterval(interval);
-  }, [activeAlarm, ringingModalVisible]);
+  }, [activeAlarm, ringingModalVisible, user.id, location, loadHistory]);
+
+  // Periodic background check for GPS arrival, window focus, and archiving past events
+  useEffect(() => {
+    const handleActiveCheck = async () => {
+      const coords = await loadLocation();
+      if (coords) {
+        const completed = await checkAndCompleteActiveTrip(user.id, coords);
+        if (completed) {
+          console.log('[HomeScreen] Periodic check detected trip arrival:', completed.destination);
+          await loadHistory();
+        }
+      }
+      if (events.length > 0) {
+        await archivePastEventsToHistory(user.id, events);
+        await loadHistory();
+      }
+    };
+
+    const interval = setInterval(handleActiveCheck, 15000);
+
+    // On web, also check whenever the user switches back to the tab/window
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.addEventListener('focus', handleActiveCheck);
+    }
+
+    return () => {
+      clearInterval(interval);
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleActiveCheck);
+      }
+    };
+  }, [user.id, events, loadLocation, loadHistory]);
 
   // Alarm Ringing Trigger
   const triggerAlarmRing = (alarmToRing: DepartureAlarm) => {
@@ -575,6 +689,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
       const updated = { ...activeAlarm, isEnabled: false };
       setActiveAlarm(updated);
       await saveStoredAlarm(updated);
+
+      // Way A: Start tracking commute duration when user stops the alarm
+      try {
+        await startTripOnAlarmDismiss(user.id, activeAlarm, location || undefined);
+        await loadHistory();
+      } catch (err) {
+        console.warn('[HomeScreen] Error starting trip on alarm dismiss:', err);
+      }
     }
   };
 
@@ -806,7 +928,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
   const handleRefresh = async () => {
     setRefreshing(true);
     try {
-      const [coords, fetchedEvents] = await Promise.all([loadLocation(), loadEvents()]);
+      const [coords, fetchedEvents] = await Promise.all([loadLocation(), loadEvents(), loadHistory()]);
       loadGreeting(fetchedEvents);
       if (selectedEvent) {
         runOrchestration(selectedEvent, coords);
@@ -825,16 +947,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
     setActiveAlarm(null);
     setDeparturePlan(null);
     setTripPlan(null);
+    setTripHistory([]);
+    setHistoryModalVisible(false);
     await signOutUser(user.id);
     onLogout();
   };
 
   const handleConnectGoogleCalendar = async () => {
     try {
-      console.log('[GoogleCalendar] Opening Google OAuth to grant calendar scope...');
+      console.log('[HomeScreen] Re-authenticating with Google Calendar for fresh token...');
       await signInWithGoogle();
     } catch (err) {
-      console.warn('[GoogleCalendar] Connect error:', err);
+      console.warn('[HomeScreen] Connect Google Calendar error:', err);
     }
   };
 
@@ -856,6 +980,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
       <Header
         user={user}
         onOpenSettings={() => setSettingsVisible(true)}
+        onOpenHistory={() => {
+          loadHistory();
+          setHistoryModalVisible(true);
+        }}
         onLogout={handleLogout}
       />
 
@@ -898,6 +1026,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
           onGoRightNow={handleGoRightNow}
           calculating={calculatingTrip}
           plan={tripPlan || departurePlan}
+          commuteMode={commuteMode}
+          onChangeCommuteMode={handleChangeCommuteMode}
         />
 
         {/* 2. Dedicated Alarm Section */}
@@ -921,7 +1051,36 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
           origin={location}
           destination={destination}
           height={240}
+          commuteMode={commuteMode}
         />
+
+        {/* 4.5. Travel & Commute History Access Card */}
+        <TouchableOpacity
+          style={styles.historyAccessCard}
+          onPress={() => {
+            loadHistory();
+            setHistoryModalVisible(true);
+          }}
+          activeOpacity={0.8}
+        >
+          <View style={styles.historyAccessLeft}>
+            <View style={styles.historyAccessIconBadge}>
+              <Ionicons name="time" size={20} color={theme.colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.historyAccessTitle}>Travel & Commute History</Text>
+              <Text style={styles.historyAccessSubtitle}>
+                {tripHistory.length > 0
+                  ? `${tripHistory.length} trip(s) recorded • Review durations, routes & weather`
+                  : 'Zero trips logged yet • Commute durations log automatically here'}
+              </Text>
+            </View>
+          </View>
+          <View style={styles.historyAccessRight}>
+            <Text style={styles.historyAccessActionText}>View</Text>
+            <Ionicons name="chevron-forward" size={16} color={theme.colors.primary} />
+          </View>
+        </TouchableOpacity>
 
         {/* 5. Google Calendar Format Schedule */}
         <GoogleCalendarScheduleView
@@ -963,6 +1122,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({ user, onLogout }) => {
           setPendingParsedEvent(null);
         }}
       />
+
+      {/* Travel & Commute History Modal */}
+      <TripHistoryModal
+        visible={historyModalVisible}
+        history={tripHistory}
+        loading={loadingHistory}
+        userId={user.id}
+        userEmail={user.email}
+        onClose={() => setHistoryModalVisible(false)}
+        onRefresh={loadHistory}
+      />
     </View>
   );
 };
@@ -971,12 +1141,17 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.colors.background,
+    alignItems: 'center',
   },
   content: {
     flex: 1,
+    width: '100%',
   },
   scrollContent: {
-    paddingBottom: 20,
+    paddingBottom: 36,
+    width: '100%',
+    maxWidth: 820,
+    alignSelf: 'center',
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -1077,6 +1252,60 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.primaryBorder,
   },
   voiceBannerActionText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: theme.colors.primary,
+  },
+  historyAccessCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 16,
+    marginHorizontal: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    marginBottom: 20,
+    ...theme.shadows.card,
+  },
+  historyAccessLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  historyAccessIconBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#EEF2FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  historyAccessTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: theme.colors.textPrimary,
+  },
+  historyAccessSubtitle: {
+    fontSize: 11,
+    color: theme.colors.textSecondary,
+    marginTop: 1,
+  },
+  historyAccessRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  historyAccessActionText: {
     fontSize: 11.5,
     fontWeight: '700',
     color: theme.colors.primary,

@@ -86,14 +86,19 @@ export const DepartureAdvisoryCard: React.FC<DepartureAdvisoryCardProps> = ({
       </View>
 
       {/* Mathematical Breakdown Formula */}
-      {plan.breakdown && (
-        <View style={styles.breakdownFormula}>
-          <Ionicons name="calculator-outline" size={13} color={theme.colors.primary} />
-          <Text style={styles.breakdownFormulaText}>
-            {eventStartTimeString} − {plan.breakdown.totalLeadMinutes}m lead ({plan.breakdown.transitMinutes}m drive{plan.breakdown.rainBufferMinutes > 0 ? ` + ${plan.breakdown.rainBufferMinutes}m rain` : ''} + {plan.breakdown.cushionBufferMinutes}m cushion) = {departureTimeString}
-          </Text>
-        </View>
-      )}
+      {plan.breakdown && (() => {
+        const mode = plan.commuteMode || plan.breakdown.commuteMode || plan.traffic.commuteMode || 'car';
+        const modeEmoji = mode === 'motorcycle' ? '🏍️' : mode === 'transit' ? '🚌' : mode === 'walking' ? '🚶' : '🚗';
+        const modeVerb = mode === 'motorcycle' ? 'bike' : mode === 'transit' ? 'transit' : mode === 'walking' ? 'walk' : 'drive';
+        return (
+          <View style={styles.breakdownFormula}>
+            <Ionicons name="calculator-outline" size={13} color={theme.colors.primary} />
+            <Text style={styles.breakdownFormulaText}>
+              {eventStartTimeString} − {plan.breakdown.totalLeadMinutes}m lead ({plan.breakdown.userPrepMinutes ? `${plan.breakdown.userPrepMinutes}m prep + ` : ''}{modeEmoji} {plan.breakdown.transitMinutes}m {modeVerb}{plan.breakdown.rainBufferMinutes > 0 ? ` + ${plan.breakdown.rainBufferMinutes}m rain` : ''} + {plan.breakdown.cushionBufferMinutes}m cushion) = {departureTimeString}
+            </Text>
+          </View>
+        );
+      })()}
 
       {/* Metrics Row: Weather & Live Traffic */}
       <View style={styles.metricsRow}>
@@ -121,11 +126,31 @@ export const DepartureAdvisoryCard: React.FC<DepartureAdvisoryCardProps> = ({
           )}
         </View>
 
-        {/* Live Traffic Card */}
+        {/* Live Traffic / Transit Card */}
         <View style={styles.metricCard}>
           <View style={styles.metricCardHeader}>
-            <Ionicons name="car-sport" size={16} color={getTrafficColor(plan.traffic.trafficCondition)} />
-            <Text style={styles.metricCardTitle}>Live Traffic</Text>
+            <Ionicons
+              name={
+                (plan.commuteMode || plan.traffic.commuteMode) === 'motorcycle'
+                  ? 'bicycle'
+                  : (plan.commuteMode || plan.traffic.commuteMode) === 'transit'
+                  ? 'bus'
+                  : (plan.commuteMode || plan.traffic.commuteMode) === 'walking'
+                  ? 'walk'
+                  : 'car-sport'
+              }
+              size={16}
+              color={getTrafficColor(plan.traffic.trafficCondition)}
+            />
+            <Text style={styles.metricCardTitle}>
+              {(plan.commuteMode || plan.traffic.commuteMode) === 'motorcycle'
+                ? 'Bike Route'
+                : (plan.commuteMode || plan.traffic.commuteMode) === 'transit'
+                ? 'Transit Route'
+                : (plan.commuteMode || plan.traffic.commuteMode) === 'walking'
+                ? 'Walking Route'
+                : 'Live Traffic'}
+            </Text>
           </View>
           <Text style={styles.metricMainValue}>{plan.traffic.durationInTrafficMinutes} min</Text>
           <Text style={styles.metricStatusText}>

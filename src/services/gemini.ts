@@ -1,4 +1,4 @@
-import { CalendarEvent, WeatherCondition, TrafficRouteInfo, GeminiContextAnalysis, ChatMessage, ChatContext, VoiceScheduleResult, ChatbotParsedEvent, ChatbotReplyResult } from '../types';
+import { CalendarEvent, WeatherCondition, TrafficRouteInfo, GeminiContextAnalysis, ChatMessage, ChatContext, VoiceScheduleResult, ChatbotParsedEvent, ChatbotReplyResult, CommuteMode } from '../types';
 import { getStoredSettings } from './storage';
 
 const CANDIDATE_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest'];
@@ -117,7 +117,9 @@ export const analyzeEventDepartureWithGemini = async (
     transitMinutes: number;
     rainBufferMinutes: number;
     cushionBufferMinutes: number;
+    userPrepMinutes?: number;
     totalLeadMinutes: number;
+    commuteMode?: CommuteMode;
   }
 ): Promise<GeminiContextAnalysis> => {
   const settings = await getStoredSettings();
@@ -125,8 +127,15 @@ export const analyzeEventDepartureWithGemini = async (
   const departureTimeStr = departureDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
   const eventTimeStr = eventDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
 
+  const mode = breakdown.commuteMode || traffic.commuteMode || 'car';
+  const modeVerb = mode === 'motorcycle' ? 'riding bike' : mode === 'transit' ? 'taking transit' : mode === 'walking' ? 'walking' : 'driving';
+  const modeNoun = mode === 'motorcycle' ? 'bike' : mode === 'transit' ? 'transit' : mode === 'walking' ? 'walk' : 'drive';
+
   const reasons: string[] = [];
-  reasons.push(`Travel time: ${breakdown.transitMinutes} mins (${traffic.distanceKm} km)`);
+  if (breakdown.userPrepMinutes && breakdown.userPrepMinutes > 0) {
+    reasons.push(`Home prep routine: +${breakdown.userPrepMinutes} mins (brush, dress & prep)`);
+  }
+  reasons.push(`Travel time: ${breakdown.transitMinutes} mins (${traffic.distanceKm} km via ${modeNoun})`);
   if (traffic.trafficDelayMinutes > 0) {
     reasons.push(`Traffic delay: +${traffic.trafficDelayMinutes} mins along ${traffic.routeSummary}`);
   }
@@ -138,7 +147,10 @@ export const analyzeEventDepartureWithGemini = async (
   }
 
   // Pure algorithmic fallback explanation (100% accurate)
-  let fallbackExplanation = `Depart by ${departureTimeStr} to reach ${event.location || event.title} comfortably before ${eventTimeStr}. Total lead time is ${breakdown.totalLeadMinutes} mins (${breakdown.transitMinutes}m driving`;
+  let fallbackExplanation = `Depart by ${departureTimeStr} to reach ${event.location || event.title} comfortably before ${eventTimeStr}. Total lead time is ${breakdown.totalLeadMinutes} mins (${breakdown.transitMinutes}m ${modeNoun}`;
+  if (breakdown.userPrepMinutes && breakdown.userPrepMinutes > 0) {
+    fallbackExplanation += `, +${breakdown.userPrepMinutes}m home prep`;
+  }
   if (breakdown.rainBufferMinutes > 0) {
     fallbackExplanation += `, +${breakdown.rainBufferMinutes}m rain buffer`;
   }
@@ -152,7 +164,7 @@ export const analyzeEventDepartureWithGemini = async (
     eventSummary: event.title,
     recommendedDepartureTime: departureDate.toISOString(),
     advanceNoticeMinutes: breakdown.cushionBufferMinutes,
-    departureBufferMinutes: breakdown.rainBufferMinutes + breakdown.cushionBufferMinutes,
+    departureBufferMinutes: breakdown.rainBufferMinutes + breakdown.cushionBufferMinutes + (breakdown.userPrepMinutes || 0),
     urgencyLevel: weather.hasRain || traffic.trafficDelayMinutes > 10 ? 'HIGH' : 'MEDIUM',
     reasons,
     contextAwareExplanation: fallbackExplanation,
@@ -164,9 +176,11 @@ export const analyzeEventDepartureWithGemini = async (
   if (settings.geminiApiKey && settings.geminiApiKey.trim().length > 10) {
     const prompt = `You are an AI Departure Advisor for DynamicScheduler.
 Commute Details:
+- Commute Mode: ${mode.toUpperCase()} (${modeVerb})
 - Destination: "${event.location || event.title}"
 - Target Arrival Time: ${eventTimeStr}
-- Mathematically Computed Departure Time: ${departureTimeStr} (${breakdown.totalLeadMinutes} mins total lead time)
+- Alarm Rings / Departure Preparation Starts: ${departureTimeStr} (${breakdown.totalLeadMinutes} mins total lead time)
+- Personalized Home Prep Time (based on user history): ${breakdown.userPrepMinutes || 15} mins
 - Transit Time in Traffic: ${breakdown.transitMinutes} mins (${traffic.distanceKm} km, delay: +${traffic.trafficDelayMinutes} mins)
 - Weather: ${weather.condition}, ${weather.temperatureC}°C, rain: ${weather.hasRain ? 'Yes' : 'No'} (${breakdown.rainBufferMinutes}m rain buffer)
 - Arrival Cushion: ${breakdown.cushionBufferMinutes} mins
@@ -247,6 +261,113 @@ export const parseChatEventHeuristically = (
     sat: 6,
   };
 
+  const monthsMap: Record<string, number> = {
+    january: 0, jan: 0,
+    february: 1, feb: 1,
+    march: 2, mar: 2,
+    april: 3, apr: 3,
+    may: 4,
+    june: 5, jun: 5,
+    july: 6, jul: 6,
+    august: 7, aug: 7,
+    september: 8, sep: 8, sept: 8,
+    october: 9, oct: 9,
+    november: 10, nov: 10,
+    december: 11, dec: 11,
+  };
+
+  // Match time formats: '8 AM', '8:30 am', '8am', '14:00', '2 PM'
+  const timeMatch = lower.match(/(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
+
+  // Check explicit date formats e.g. "2 december 2026", "december 2", "2nd dec"
+  const dateMonthMatch =
+    lower.match(/(\d{1,2})(?:st|nd|rd|th)?\s+(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)(?:\s+(\d{4}))?/i) ||
+    lower.match(/(january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*,?\s*(\d{4}))?/i);
+
+  const isSpecialOccasion =
+    lower.includes('birthday') ||
+    lower.includes('bithday') ||
+    lower.includes('anniversary') ||
+    lower.includes('holiday') ||
+    lower.includes('party');
+
+  // Handle specific calendar dates or occasions (e.g. "my friends birthday is on 2 december 2026")
+  if (dateMonthMatch || (isSpecialOccasion && (dateMonthMatch || timeMatch || lower.includes('tomorrow') || lower.includes('today')))) {
+    let day = nowDate.getDate();
+    let month = nowDate.getMonth();
+    let year = nowDate.getFullYear();
+
+    if (dateMonthMatch) {
+      if (monthsMap[dateMonthMatch[1].toLowerCase()] !== undefined) {
+        month = monthsMap[dateMonthMatch[1].toLowerCase()];
+        day = parseInt(dateMonthMatch[2], 10);
+        if (dateMonthMatch[3]) year = parseInt(dateMonthMatch[3], 10);
+      } else {
+        day = parseInt(dateMonthMatch[1], 10);
+        month = monthsMap[dateMonthMatch[2].toLowerCase()];
+        if (dateMonthMatch[3]) year = parseInt(dateMonthMatch[3], 10);
+      }
+      if (!dateMonthMatch[3] && new Date(year, month, day, 23, 59) < nowDate) {
+        year += 1;
+      }
+    } else if (lower.includes('tomorrow')) {
+      const tomorrow = new Date(nowDate.getTime() + 24 * 60 * 60 * 1000);
+      day = tomorrow.getDate();
+      month = tomorrow.getMonth();
+      year = tomorrow.getFullYear();
+    }
+
+    let hour = 9;
+    let minute = 0;
+    if (timeMatch) {
+      hour = parseInt(timeMatch[1], 10);
+      minute = timeMatch[2] ? parseInt(timeMatch[2], 10) : 0;
+      const meridiem = timeMatch[3]?.toLowerCase();
+      if (meridiem === 'pm' && hour < 12) hour += 12;
+      if (meridiem === 'am' && hour === 12) hour = 0;
+    }
+
+    let title = "Special Event";
+    if (lower.includes('friend') && (lower.includes('birthday') || lower.includes('bithday'))) {
+      title = "Friend's Birthday";
+    } else if (lower.includes('birthday') || lower.includes('bithday')) {
+      title = "Birthday Celebration";
+    } else if (lower.includes('anniversary')) {
+      title = "Anniversary";
+    } else if (lower.includes('meeting')) {
+      title = "Important Meeting";
+    } else if (lower.includes('exam')) {
+      title = "Exam";
+    } else {
+      title = "Important Reminder";
+    }
+
+    const targetDateObj = new Date(year, month, day, hour, minute, 0, 0);
+    const yearStr = targetDateObj.getFullYear();
+    const monthStr = String(targetDateObj.getMonth() + 1).padStart(2, '0');
+    const dayStr = String(targetDateObj.getDate()).padStart(2, '0');
+    const dateFormatted = `${yearStr}-${monthStr}-${dayStr}`;
+    const timeFormatted = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    const dayDisplay = targetDateObj.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    const time12h = targetDateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const reply = `I've added **${title}** on **${dayDisplay}** at **${time12h}** directly to your calendar! 🎂`;
+    const detectedEvent: ChatbotParsedEvent = {
+      title,
+      destination: 'Home',
+      date: dateFormatted,
+      time: timeFormatted,
+      type: 'one_time',
+      selectedWeekdays: [],
+    };
+
+    console.log('[Chatbot] Extracted special event / date via heuristic parser:', detectedEvent);
+    return {
+      reply,
+      detectedEvent,
+    };
+  }
+
   const hasEventKeyword =
     lower.includes('class') ||
     lower.includes('meeting') ||
@@ -258,11 +379,19 @@ export const parseChatEventHeuristically = (
     lower.includes('seminar') ||
     lower.includes('lab') ||
     lower.includes('visit') ||
+    lower.includes('presentation') ||
+    lower.includes('interview') ||
+    lower.includes('defense') ||
+    lower.includes('flight') ||
+    lower.includes('save') ||
+    lower.includes('add') ||
+    lower.includes('calendar') ||
+    lower.includes('remind') ||
+    lower.includes('reminder') ||
+    lower.includes('birthday') ||
+    lower.includes('bithday') ||
     lower.includes('at ') ||
     lower.includes('to ');
-
-  // Match time formats: '8 AM', '8:30 am', '8am', '14:00', '2 PM'
-  const timeMatch = lower.match(/(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
 
   if (hasEventKeyword && timeMatch) {
     let hour = parseInt(timeMatch[1], 10);
@@ -396,10 +525,16 @@ export const parseChatEventHeuristically = (
       selectedWeekdays = mentionedWeekdays.length > 0 ? mentionedWeekdays : [targetDateObj.getDay()];
     }
 
-    let title = 'University Class';
+    let title = 'Important Schedule';
     if (lower.includes('meeting')) title = `Meeting at ${destination.split(',')[0]}`;
-    else if (lower.includes('exam')) title = `Exam at ${destination.split(',')[0]}`;
-    else if (lower.includes('class')) title = `Class at ${destination.split(',')[0]}`;
+    else if (lower.includes('exam') || lower.includes('midterm') || lower.includes('final')) title = `Exam at ${destination.split(',')[0]}`;
+    else if (lower.includes('presentation')) title = `Presentation at ${destination.split(',')[0]}`;
+    else if (lower.includes('interview')) title = `Interview at ${destination.split(',')[0]}`;
+    else if (lower.includes('defense') || lower.includes('capstone')) title = `Project Defense at ${destination.split(',')[0]}`;
+    else if (lower.includes('appointment') || lower.includes('doctor')) title = `Appointment at ${destination.split(',')[0]}`;
+    else if (lower.includes('flight') || lower.includes('airport')) title = `Airport Departure`;
+    else if (lower.includes('class') || lower.includes('lecture')) title = `Class at ${destination.split(',')[0]}`;
+    else if (lower.includes('lab')) title = `Lab Session at ${destination.split(',')[0]}`;
     else title = `Trip to ${destination.split(',')[0]}`;
 
     const time12h = targetDateObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -515,6 +650,15 @@ export const sendGeminiChatMessage = async (
       }m buffer)`
     : 'No active departure calculated yet.';
 
+  // Format recent chat history (last 6 messages) for multi-turn context
+  const recentHistoryText =
+    history.length > 0
+      ? history
+          .slice(-6)
+          .map((m) => `${m.sender === 'user' ? 'User' : 'Assistant'}: ${m.text.replace(/[\n\r]+/g, ' ')}`)
+          .join('\n')
+      : 'No prior conversation.';
+
   // 1. Try Gemini AI with structured JSON schema
   if (settings.geminiApiKey && settings.geminiApiKey.trim().length > 10) {
     const prompt = `You are DynamicScheduler AI, an intelligent personal schedule and commute assistant for ${userName}.
@@ -530,23 +674,25 @@ LIVE COMMUTE CONTEXT:
 - Route & Traffic: ${trafficText}
 - Departure Advisory: ${departureText}
 
+RECENT CONVERSATION HISTORY:
+${recentHistoryText}
+
 User Query: "${userQuery}"
 
 Task:
 1. Provide a warm, conversational, executive reply directly addressing the user's query.
-2. Determine if the user is asking to schedule, add, or mentions an event/trip/class/meeting (e.g. "Sunday 8 AM class at NSU", "every Sunday and Tuesday at 8 AM", "Tomorrow 4 PM meeting in Dhanmondi", "Exam next Tuesday at 10 AM").
-3. If an event is mentioned, extract structured fields:
-   - "title": Short descriptive title (e.g. "Class at NSU", "Meeting in Dhanmondi").
-   - "destination": The place or landmark in Dhaka (e.g. "North South University", "Dhanmondi").
-   - "date": Target date in strict YYYY-MM-DD format based on today (${currentDateStr}, ${currentDayName}). E.g. if user says "every Sunday and Tuesday", use the upcoming Sunday as the initial anchor date.
-   - "time": Target start time in 24h format "HH:mm" (e.g. "08:00", "16:30").
-   - "type": "one_time" | "repetitional" | null:
-     * CRITICAL RULE: Default behaviour must be ONE-TIME. Never create repeating events unless the user EXPLICITLY chose repeat!
+2. Determine if the user is asking to schedule, add, or mentions an event/trip/class/meeting/birthday/reminder/anniversary/appointment/holiday (e.g. "my friends birthday is on 2 december 2026", "Sunday 8 AM class at NSU", "every Sunday and Tuesday at 8 AM", "Tomorrow 4 PM meeting in Dhanmondi", "Exam next Tuesday at 10 AM", "Save an important meeting tomorrow at 3 PM to my calendar") OR if the user is confirming a previously mentioned event (e.g. "yes remind me and save it to my calendar", "yes please", "save it", "confirm").
+   - CRITICAL: If the user is confirming (e.g. "yes remind me and save it to my calendar"), extract the event parameters (title, destination, date, time) from the RECENT CONVERSATION HISTORY!
+3. If an event is mentioned or confirmed, extract structured fields:
+   - "title": Short descriptive title (e.g. "Friend's Birthday", "Class at NSU", "Meeting in Dhanmondi", "Exam at AIUB", "Doctor Appointment").
+   - "destination": The place, venue, or address (e.g. "North South University", "Dhanmondi", "Home"). If no place is specified (such as for a birthday or personal reminder), default to "Home".
+   - "date": Target date in strict YYYY-MM-DD format (e.g. for "2 december 2026", return "2026-12-02").
+   - "time": Target start time in 24h format "HH:mm" (e.g. "08:00", "16:30"). If user does not specify a specific time (such as for a birthday, anniversary, or all-day reminder), default to "09:00" (9:00 AM) so it can be scheduled immediately.
+   - "type": "one_time" | "repetitional":
+     * For birthdays, single dates, reminders, or one-off events, ALWAYS set "one_time" so it saves directly to the calendar without popup questions!
      * Set "repetitional" ONLY if the message clearly says repeat ("every Sunday", "each Tuesday", "weekly", "every Sunday and Tuesday").
-     * Set "one_time" if the message clearly says a single date ("tomorrow", "this Thursday", "on 20 Nov", "today", "just once").
-     * Set null if it is unclear (e.g. "Sunday 8 AM class at NSU" without the word "every" or "this") so that the user can pick in the popup before saving anything!
    - "selectedWeekdays": Array of weekday numbers mentioned (0=Sunday, 1=Monday, 2=Tuesday, 3=Wednesday, 4=Thursday, 5=Friday, 6=Saturday). E.g. for "every Sunday and Tuesday", return [0, 2].
-4. If NO event is mentioned (e.g. user is asking about weather, traffic, or casual chat), "detectedEvent" must be null.
+4. If NO event is mentioned and no confirmation is made, "detectedEvent" must be null. Never claim you saved an event in the "reply" text unless "detectedEvent" is populated with the event details!
 
 Respond strictly in valid JSON matching this schema:
 {
@@ -560,7 +706,7 @@ Respond strictly in valid JSON matching this schema:
     "selectedWeekdays": [0, 2]
   }
 }
-(If no event is detected, "detectedEvent" must be null).`;
+(If no event is detected or confirmed, "detectedEvent" must be null).`;
 
     for (const model of CANDIDATE_MODELS) {
       try {
@@ -594,19 +740,27 @@ Respond strictly in valid JSON matching this schema:
             console.log('[Chatbot] Gemini response parsed successfully:', parsed);
 
             let detectedEvent: ChatbotParsedEvent | null = null;
-            if (parsed.detectedEvent && parsed.detectedEvent.title && parsed.detectedEvent.time) {
+            if (parsed.detectedEvent && parsed.detectedEvent.title) {
               const parsedWeekdays = Array.isArray(parsed.detectedEvent.selectedWeekdays)
                 ? parsed.detectedEvent.selectedWeekdays.filter((n: any) => typeof n === 'number' && n >= 0 && n <= 6)
                 : undefined;
 
+              const eventTime =
+                parsed.detectedEvent.time && typeof parsed.detectedEvent.time === 'string' && parsed.detectedEvent.time.includes(':')
+                  ? parsed.detectedEvent.time
+                  : '09:00';
+
+              const eventDate =
+                parsed.detectedEvent.date && typeof parsed.detectedEvent.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.detectedEvent.date)
+                  ? parsed.detectedEvent.date
+                  : currentDateStr;
+
               detectedEvent = {
                 title: parsed.detectedEvent.title,
-                destination: parsed.detectedEvent.destination || 'North South University',
-                date: parsed.detectedEvent.date || currentDateStr,
-                time: parsed.detectedEvent.time,
-                type: parsed.detectedEvent.type === 'one_time' || parsed.detectedEvent.type === 'repetitional'
-                  ? parsed.detectedEvent.type
-                  : null,
+                destination: parsed.detectedEvent.destination || 'Home',
+                date: eventDate,
+                time: eventTime,
+                type: parsed.detectedEvent.type === 'repetitional' ? 'repetitional' : 'one_time',
                 selectedWeekdays: parsedWeekdays,
               };
               console.log('[Chatbot] Valid structured event detected by Gemini:', detectedEvent);

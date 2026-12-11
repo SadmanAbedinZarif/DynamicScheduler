@@ -1,4 +1,4 @@
-import { Coordinates, TrafficRouteInfo } from '../types';
+import { Coordinates, TrafficRouteInfo, CommuteMode } from '../types';
 import { getStoredSettings } from './storage';
 import { geocodeAddress } from './location';
 
@@ -121,7 +121,8 @@ const getDhakaTrafficCongestionProfile = (
 export const fetchRouteAndTrafficInfo = async (
   origin: Coordinates,
   destination: Coordinates | string,
-  targetArrivalTime?: Date
+  targetArrivalTime?: Date,
+  commuteMode: CommuteMode = 'car'
 ): Promise<TrafficRouteInfo> => {
   const settings = await getStoredSettings();
   const scheduleTime = targetArrivalTime || new Date();
@@ -144,6 +145,16 @@ export const fetchRouteAndTrafficInfo = async (
   const destQuery = `${destLat},${destLon}`;
   const destDisplayName = typeof destination === 'string' ? destination : destination.address || 'Destination';
 
+  // Determine Google Routes API travel mode
+  let googleTravelMode = 'DRIVE';
+  if (commuteMode === 'motorcycle') {
+    googleTravelMode = 'TWO_WHEELER';
+  } else if (commuteMode === 'transit') {
+    googleTravelMode = 'TRANSIT';
+  } else if (commuteMode === 'walking') {
+    googleTravelMode = 'WALK';
+  }
+
   // 1. Google Routes API v2 (Supports future departureTime with historical models)
   if (settings.googleMapsApiKey && settings.googleMapsApiKey.trim().length > 10) {
     try {
@@ -151,9 +162,12 @@ export const fetchRouteAndTrafficInfo = async (
       const requestBody: any = {
         origin: { location: { latLng: { latitude: origin.latitude, longitude: origin.longitude } } },
         destination: { location: { latLng: { latitude: destLat, longitude: destLon } } },
-        travelMode: 'DRIVE',
-        routingPreference: 'TRAFFIC_AWARE',
+        travelMode: googleTravelMode,
       };
+
+      if (googleTravelMode === 'DRIVE' || googleTravelMode === 'TWO_WHEELER') {
+        requestBody.routingPreference = 'TRAFFIC_AWARE';
+      }
 
       // Pass future target time to trigger Google's day-of-week historical traffic model
       if (isFuture) {
@@ -185,10 +199,17 @@ export const fetchRouteAndTrafficInfo = async (
           const delayMins = Math.max(0, trafficMins - durationMins);
 
           let condition: TrafficRouteInfo['trafficCondition'] = dhakaProfile.condition;
-          if (delayMins > 20) condition = 'SEVERE';
-          else if (delayMins > 10) condition = 'HEAVY';
-          else if (delayMins > 4) condition = 'MODERATE';
-          else if (delayMins <= 4 && !isFuture) condition = 'LIGHT';
+          if (commuteMode === 'walking') {
+            condition = 'LIGHT';
+          } else if (delayMins > 20) {
+            condition = 'SEVERE';
+          } else if (delayMins > 10) {
+            condition = 'HEAVY';
+          } else if (delayMins > 4) {
+            condition = 'MODERATE';
+          } else if (delayMins <= 4 && !isFuture) {
+            condition = 'LIGHT';
+          }
 
           return {
             origin: origin.address || originQuery,
@@ -199,13 +220,14 @@ export const fetchRouteAndTrafficInfo = async (
             durationInTrafficMinutes: trafficMins,
             trafficDelayMinutes: delayMins,
             trafficCondition: condition,
-            routeSummary: route.description || 'Via Primary Urban Arterial',
+            routeSummary: route.description || (commuteMode === 'motorcycle' ? 'Via Motorcycle Filtering Route' : 'Via Primary Urban Arterial'),
             isHistoricalPrediction: isFuture,
             dayOfWeekPattern: dhakaProfile.patternName,
             historicalCongestionRatio: dhakaProfile.congestionRatio,
             trafficDataSource: isFuture
-              ? 'Google Routes API (Day-of-Week Historical Transit Model)'
-              : 'Google Routes API (Live Traffic)',
+              ? `Google Routes API (Day-of-Week Historical ${commuteMode} Model)`
+              : `Google Routes API (Live ${commuteMode} Traffic)`,
+            commuteMode,
           };
         }
       }
@@ -218,11 +240,12 @@ export const fetchRouteAndTrafficInfo = async (
       const departureParam = isFuture
         ? Math.round(scheduleTime.getTime() / 1000)
         : 'now';
+      const dirMode = commuteMode === 'transit' ? 'transit' : commuteMode === 'walking' ? 'walking' : 'driving';
       const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(
         originQuery
       )}&destination=${encodeURIComponent(
         destQuery
-      )}&departure_time=${departureParam}&traffic_model=best_guess&key=${encodeURIComponent(
+      )}&mode=${dirMode}&departure_time=${departureParam}&traffic_model=best_guess&key=${encodeURIComponent(
         settings.googleMapsApiKey
       )}`;
 
@@ -233,8 +256,16 @@ export const fetchRouteAndTrafficInfo = async (
           const leg = data.routes[0].legs[0];
           const distKm = (leg.distance?.value || 0) / 1000;
           const durationMins = Math.round((leg.duration?.value || 0) / 60);
-          const trafficDurationMins = Math.round((leg.duration_in_traffic?.value || leg.duration?.value || 0) / 60);
-          const delayMins = Math.max(0, trafficDurationMins - durationMins);
+          const rawTrafficDurationMins = Math.round((leg.duration_in_traffic?.value || leg.duration?.value || 0) / 60);
+          
+          let trafficDurationMins = rawTrafficDurationMins;
+          let delayMins = Math.max(0, trafficDurationMins - durationMins);
+
+          // If motorcycle, apply urban filtering reduction to Directions API driving delay
+          if (commuteMode === 'motorcycle') {
+            delayMins = Math.round(delayMins * 0.55);
+            trafficDurationMins = durationMins + delayMins;
+          }
 
           return {
             origin: leg.start_address || originQuery,
@@ -244,12 +275,13 @@ export const fetchRouteAndTrafficInfo = async (
             durationMinutes: durationMins,
             durationInTrafficMinutes: trafficDurationMins,
             trafficDelayMinutes: delayMins,
-            trafficCondition: dhakaProfile.condition,
+            trafficCondition: commuteMode === 'walking' ? 'LIGHT' : dhakaProfile.condition,
             routeSummary: data.routes[0].summary || 'Via Primary Arterial',
             isHistoricalPrediction: isFuture,
             dayOfWeekPattern: dhakaProfile.patternName,
             historicalCongestionRatio: dhakaProfile.congestionRatio,
-            trafficDataSource: 'Google Directions API (Historical Traffic Model)',
+            trafficDataSource: `Google Directions API (${commuteMode} Model)`,
+            commuteMode,
           };
         }
       }
@@ -260,6 +292,84 @@ export const fetchRouteAndTrafficInfo = async (
   const rawDistKm = calculateHaversineKm(origin.latitude, origin.longitude, destLat, destLon);
   const roadDistKm = Math.max(2.2, Number((rawDistKm * 1.38).toFixed(1))); // Road detour factor in Dhaka
 
+  // Mode-specific empirical speeds and traffic delay calculation
+  if (commuteMode === 'walking') {
+    // Pedestrian pace (~4.8 km/h), zero vehicular traffic delay
+    const walkMinutes = Math.max(5, Math.round((roadDistKm / 4.8) * 60));
+    return {
+      origin: origin.address || originQuery,
+      destination: destDisplayName,
+      distanceKm: roadDistKm,
+      distanceMiles: Number((roadDistKm * 0.621371).toFixed(1)),
+      durationMinutes: walkMinutes,
+      durationInTrafficMinutes: walkMinutes,
+      trafficDelayMinutes: 0,
+      trafficCondition: 'LIGHT',
+      routeSummary: 'Urban Pedestrian / Walking Route',
+      isHistoricalPrediction: isFuture,
+      dayOfWeekPattern: 'Walking Pace (4.8 km/h)',
+      historicalCongestionRatio: 1.0,
+      trafficDataSource: 'Urban Pedestrian Model (Zero Traffic Jam)',
+      commuteMode: 'walking',
+    };
+  }
+
+  if (commuteMode === 'motorcycle') {
+    // Motorbikes cruise at ~32 km/h free-flow and filter through jams (45% delay reduction)
+    const bikeBaseMinutes = Math.max(5, Math.round((roadDistKm / 32) * 60));
+    const carTrafficMins = Math.round(bikeBaseMinutes * dhakaProfile.congestionRatio);
+    const carDelay = Math.max(0, carTrafficMins - bikeBaseMinutes);
+    const bikeTrafficDelay = Math.round(carDelay * 0.55); // Weaves through jams
+    const bikeTotalMins = bikeBaseMinutes + bikeTrafficDelay;
+
+    let bikeCondition: TrafficRouteInfo['trafficCondition'] = dhakaProfile.condition;
+    if (bikeTrafficDelay <= 5) bikeCondition = 'LIGHT';
+    else if (bikeTrafficDelay <= 12) bikeCondition = 'MODERATE';
+    else bikeCondition = 'HEAVY';
+
+    return {
+      origin: origin.address || originQuery,
+      destination: destDisplayName,
+      distanceKm: roadDistKm,
+      distanceMiles: Number((roadDistKm * 0.621371).toFixed(1)),
+      durationMinutes: bikeBaseMinutes,
+      durationInTrafficMinutes: bikeTotalMins,
+      trafficDelayMinutes: bikeTrafficDelay,
+      trafficCondition: bikeCondition,
+      routeSummary: `${dhakaProfile.patternName} (Bike Traffic Filtering)`,
+      isHistoricalPrediction: isFuture,
+      dayOfWeekPattern: dhakaProfile.patternName,
+      historicalCongestionRatio: dhakaProfile.congestionRatio,
+      trafficDataSource: 'Dhaka Motorcycle Filtering Model (Congestion Bypass)',
+      commuteMode: 'motorcycle',
+    };
+  }
+
+  if (commuteMode === 'transit') {
+    // Public Bus & Metro: ~22 km/h average with stop overhead and +6 min boarding cushion
+    const transitBaseMinutes = Math.max(8, Math.round((roadDistKm / 22) * 60));
+    const transitDelay = Math.round(Math.max(0, (transitBaseMinutes * (dhakaProfile.congestionRatio - 1)) * 0.75) + 6);
+    const transitTotalMins = transitBaseMinutes + transitDelay;
+
+    return {
+      origin: origin.address || originQuery,
+      destination: destDisplayName,
+      distanceKm: roadDistKm,
+      distanceMiles: Number((roadDistKm * 0.621371).toFixed(1)),
+      durationMinutes: transitBaseMinutes,
+      durationInTrafficMinutes: transitTotalMins,
+      trafficDelayMinutes: transitDelay,
+      trafficCondition: dhakaProfile.condition,
+      routeSummary: `${dhakaProfile.patternName} (Bus / Metro Line 6)`,
+      isHistoricalPrediction: isFuture,
+      dayOfWeekPattern: dhakaProfile.patternName,
+      historicalCongestionRatio: dhakaProfile.congestionRatio,
+      trafficDataSource: 'Dhaka Public Transit & MRT Schedule Model',
+      commuteMode: 'transit',
+    };
+  }
+
+  // DEFAULT 'car' (100% UNTOUCHED BASELINE)
   // Free-flow city baseline speed: ~30 km/h
   const baseMinutes = Math.max(6, Math.round((roadDistKm / 30) * 60));
   const trafficMins = Math.round(baseMinutes * dhakaProfile.congestionRatio);
@@ -279,5 +389,6 @@ export const fetchRouteAndTrafficInfo = async (
     dayOfWeekPattern: dhakaProfile.patternName,
     historicalCongestionRatio: dhakaProfile.congestionRatio,
     trafficDataSource: 'Dhaka Metropolitan Urban Traffic Congestion Model',
+    commuteMode: 'car',
   };
 };

@@ -179,3 +179,51 @@ CREATE POLICY "Users can manage own settings"
   WITH CHECK (auth.uid()::text = user_id OR user_id = 'demo-user-123');
 
 CREATE INDEX IF NOT EXISTS idx_user_settings_user_id ON public.user_settings(user_id);
+
+
+-- 7. Create User Trip History Table (Past Trips, Alarm Dispatches & Commute Telemetry)
+CREATE TABLE IF NOT EXISTS public.user_trip_history (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  event_id TEXT,
+  event_title TEXT NOT NULL,
+  destination TEXT NOT NULL,
+  origin_address TEXT,
+  origin_lat DOUBLE PRECISION,
+  origin_lng DOUBLE PRECISION,
+  destination_lat DOUBLE PRECISION,
+  destination_lng DOUBLE PRECISION,
+  alarm_time TIMESTAMPTZ,
+  alarm_stopped_at TIMESTAMPTZ,
+  left_origin_at TIMESTAMPTZ,
+  arrived_at TIMESTAMPTZ,
+  prep_duration_minutes INT DEFAULT 0,
+  travel_duration_minutes INT DEFAULT 0,
+  total_duration_minutes INT DEFAULT 0,
+  estimated_duration_minutes INT,
+  traffic_delay_minutes INT DEFAULT 0,
+  weather_summary TEXT,
+  weather_has_rain BOOLEAN DEFAULT FALSE,
+  status TEXT DEFAULT 'completed',
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Upgrade existing table if columns missing
+ALTER TABLE public.user_trip_history ADD COLUMN IF NOT EXISTS origin_lat DOUBLE PRECISION;
+ALTER TABLE public.user_trip_history ADD COLUMN IF NOT EXISTS origin_lng DOUBLE PRECISION;
+ALTER TABLE public.user_trip_history ADD COLUMN IF NOT EXISTS left_origin_at TIMESTAMPTZ;
+ALTER TABLE public.user_trip_history ADD COLUMN IF NOT EXISTS prep_duration_minutes INT DEFAULT 0;
+ALTER TABLE public.user_trip_history ADD COLUMN IF NOT EXISTS total_duration_minutes INT DEFAULT 0;
+
+-- Enable RLS for user_trip_history
+ALTER TABLE public.user_trip_history ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can manage own trip history" ON public.user_trip_history;
+CREATE POLICY "Users can manage own trip history"
+  ON public.user_trip_history FOR ALL
+  USING (auth.uid()::text = user_id OR user_id = 'demo-user-123')
+  WITH CHECK (auth.uid()::text = user_id OR user_id = 'demo-user-123');
+
+CREATE INDEX IF NOT EXISTS idx_trip_history_user_id ON public.user_trip_history(user_id);
+CREATE INDEX IF NOT EXISTS idx_trip_history_created_at ON public.user_trip_history(created_at DESC);
+

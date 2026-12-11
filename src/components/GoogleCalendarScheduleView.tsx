@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   ScrollView,
   Platform,
+  Linking,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { CalendarEvent, CalendarSyncStatus } from '../types';
@@ -248,6 +249,24 @@ export const GoogleCalendarScheduleView: React.FC<GoogleCalendarScheduleViewProp
     tomorrow.setDate(today.getDate() + 1);
     if (isSameDay(date, tomorrow)) return 'Tomorrow';
     return date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  };
+
+  const handleOpenInGoogleCalendar = (e: any, event: CalendarEvent) => {
+    e.stopPropagation();
+    const start = new Date(event.start);
+    const end = new Date(event.end || start.getTime() + 60 * 60 * 1000);
+    const formatGCalDate = (d: Date) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+    const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(
+      event.title
+    )}&dates=${formatGCalDate(start)}/${formatGCalDate(end)}&details=${encodeURIComponent(
+      event.description || 'Scheduled via DynamicScheduler AI with live commute departure alert'
+    )}&location=${encodeURIComponent(event.location || '')}`;
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.open(url, '_blank');
+    } else {
+      Linking.openURL(url);
+    }
   };
 
   return (
@@ -663,20 +682,31 @@ export const GoogleCalendarScheduleView: React.FC<GoogleCalendarScheduleViewProp
                       </View>
                     </View>
 
-                    {/* Delete Action Button */}
-                    {onDelete && (
+                    {/* Actions: Open in Google Calendar & Delete */}
+                    <View style={styles.eventActionGroup}>
                       <TouchableOpacity
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          onDelete(event);
-                        }}
-                        style={styles.deleteButton}
+                        onPress={(e) => handleOpenInGoogleCalendar(e, event)}
+                        style={styles.gcalExportBtn}
                         activeOpacity={0.7}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                       >
-                        <Ionicons name="trash-outline" size={15} color={theme.colors.textMuted} />
+                        <Ionicons name="open-outline" size={12} color={theme.colors.primary} style={{ marginRight: 3 }} />
+                        <Text style={styles.gcalExportBtnText}>Google Cal</Text>
                       </TouchableOpacity>
-                    )}
+
+                      {onDelete && (
+                        <TouchableOpacity
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            onDelete(event);
+                          }}
+                          style={styles.deleteButton}
+                          activeOpacity={0.7}
+                          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        >
+                          <Ionicons name="trash-outline" size={15} color={theme.colors.textMuted} />
+                        </TouchableOpacity>
+                      )}
+                    </View>
                   </TouchableOpacity>
                 );
               }
@@ -1167,9 +1197,29 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: theme.colors.primary,
   },
+  eventActionGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginLeft: 6,
+  },
+  gcalExportBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EEF2FF',
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  gcalExportBtnText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: theme.colors.primary,
+  },
   deleteButton: {
     padding: 6,
-    marginLeft: 6,
   },
   emptyContainer: {
     alignItems: 'center',

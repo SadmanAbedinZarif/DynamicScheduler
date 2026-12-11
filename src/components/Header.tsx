@@ -8,47 +8,71 @@ interface HeaderProps {
   user: UserProfile;
   onOpenSettings: () => void;
   onOpenVoiceAssistant?: () => void;
+  onOpenHistory?: () => void;
   onLogout: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ user, onOpenSettings, onOpenVoiceAssistant, onLogout }) => {
+export const Header: React.FC<HeaderProps> = ({ user, onOpenSettings, onOpenVoiceAssistant, onOpenHistory, onLogout }) => {
   return (
     <View style={styles.container}>
-      <View style={styles.left}>
-        {user.avatarUrl ? (
-          <Image source={{ uri: user.avatarUrl }} style={styles.avatar} />
-        ) : (
-          <View style={styles.avatarFallback}>
-            <Text style={styles.avatarText}>{user.name.charAt(0).toUpperCase()}</Text>
+      <View style={styles.inner}>
+        <View style={styles.left}>
+          {user.avatarUrl ? (
+            <Image source={{ uri: user.avatarUrl }} style={styles.avatar} />
+          ) : (
+            <View style={styles.avatarFallback}>
+              <Text style={styles.avatarText}>{user.name.charAt(0).toUpperCase()}</Text>
+            </View>
+          )}
+          <View style={styles.userInfo}>
+            <Text style={styles.appName}>DynamicScheduler</Text>
+            <Text style={styles.userEmail} numberOfLines={1}>
+              {user.email}
+            </Text>
           </View>
-        )}
-        <View style={styles.userInfo}>
-          <Text style={styles.appName}>DynamicScheduler</Text>
-          <Text style={styles.userEmail} numberOfLines={1}>
-            {user.email}
-          </Text>
         </View>
-      </View>
 
-      <View style={styles.actions}>
-        {onOpenVoiceAssistant && (
+        <View style={styles.actions}>
+          {onOpenVoiceAssistant && (
+            <TouchableOpacity
+              style={[styles.iconButton, styles.voiceButton]}
+              onPress={onOpenVoiceAssistant}
+              activeOpacity={0.7}
+              accessibilityLabel="AI Voice Commute Assistant"
+            >
+              <Ionicons name="mic" size={17} color={theme.colors.primary} />
+            </TouchableOpacity>
+          )}
+
+          {onOpenHistory && (
+            <TouchableOpacity
+              style={styles.iconButton}
+              onPress={onOpenHistory}
+              activeOpacity={0.7}
+              accessibilityLabel="Travel & Commute History"
+            >
+              <Ionicons name="time-outline" size={18} color={theme.colors.textSecondary} />
+            </TouchableOpacity>
+          )}
+
           <TouchableOpacity
-            style={[styles.iconButton, styles.voiceButton]}
-            onPress={onOpenVoiceAssistant}
+            style={styles.iconButton}
+            onPress={onOpenSettings}
             activeOpacity={0.7}
-            accessibilityLabel="AI Voice Commute Assistant"
+            accessibilityLabel="Settings"
           >
-            <Ionicons name="mic" size={17} color={theme.colors.primary} />
+            <Ionicons name="settings-outline" size={17} color={theme.colors.textSecondary} />
           </TouchableOpacity>
-        )}
 
-        <TouchableOpacity style={styles.iconButton} onPress={onOpenSettings} activeOpacity={0.7}>
-          <Ionicons name="settings-outline" size={17} color={theme.colors.textSecondary} />
-        </TouchableOpacity>
-
-        <TouchableOpacity style={[styles.iconButton, styles.logoutButton]} onPress={onLogout} activeOpacity={0.7}>
-          <Ionicons name="log-out-outline" size={17} color={theme.colors.danger} />
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.iconButton, styles.logoutButton]}
+            onPress={onLogout}
+            activeOpacity={0.7}
+            accessibilityLabel="Log Out"
+          >
+            <Ionicons name="log-out-outline" size={17} color={theme.colors.danger} />
+          </TouchableOpacity>
+        </View>
       </View>
     </View>
   );
@@ -56,14 +80,20 @@ export const Header: React.FC<HeaderProps> = ({ user, onOpenSettings, onOpenVoic
 
 const styles = StyleSheet.create({
   container: {
+    width: '100%',
+    backgroundColor: theme.colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+    alignItems: 'center',
+  },
+  inner: {
+    width: '100%',
+    maxWidth: 820,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 10,
-    backgroundColor: theme.colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
   },
   left: {
     flexDirection: 'row',

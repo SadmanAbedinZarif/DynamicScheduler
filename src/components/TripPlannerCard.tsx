@@ -10,9 +10,10 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { Coordinates, ScheduledDeparturePlan, PlaceSuggestion } from '../types';
+import { Coordinates, ScheduledDeparturePlan, PlaceSuggestion, CommuteMode } from '../types';
 import { fetchPlaceSuggestions } from '../services/places';
 import { theme } from '../config/theme';
+import { COMMUTE_MODES } from '../config/constants';
 
 interface TripPlannerCardProps {
   currentLocation: Coordinates | null;
@@ -26,6 +27,8 @@ interface TripPlannerCardProps {
   calculating: boolean;
   plan: ScheduledDeparturePlan | null;
   onGoRightNow?: () => void;
+  commuteMode?: CommuteMode;
+  onChangeCommuteMode?: (mode: CommuteMode) => void;
 }
 
 const QUICK_DESTINATIONS = [
@@ -83,6 +86,8 @@ export const TripPlannerCard: React.FC<TripPlannerCardProps> = ({
   calculating,
   plan,
   onGoRightNow,
+  commuteMode = 'car',
+  onChangeCommuteMode,
 }) => {
   const now = new Date();
   const isArrivalToday = isSameDay(arrivalTime, now);
@@ -617,6 +622,33 @@ export const TripPlannerCard: React.FC<TripPlannerCardProps> = ({
         </View>
       </View>
 
+      {/* Commute Mode Selector */}
+      <View style={styles.commuteModeContainer}>
+        <Text style={styles.fieldLabel}>Commute Mode</Text>
+        <View style={styles.commuteModeRow}>
+          {COMMUTE_MODES.map((mode) => {
+            const isSelected = (commuteMode || plan?.commuteMode || 'car') === mode.id;
+            return (
+              <TouchableOpacity
+                key={mode.id}
+                style={[styles.modePill, isSelected && styles.modePillActive]}
+                onPress={() => onChangeCommuteMode && onChangeCommuteMode(mode.id)}
+                activeOpacity={0.75}
+              >
+                <Ionicons
+                  name={(isSelected ? mode.activeIcon : mode.icon) as any}
+                  size={14}
+                  color={isSelected ? theme.colors.textInverse : theme.colors.textSecondary}
+                />
+                <Text style={[styles.modePillText, isSelected && styles.modePillTextActive]}>
+                  {mode.shortLabel}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+
       {/* Calculate Button */}
       <TouchableOpacity
         style={[styles.calculateBtn, calculating && styles.calculateBtnDisabled]}
@@ -660,21 +692,46 @@ export const TripPlannerCard: React.FC<TripPlannerCardProps> = ({
               Arrive by {targetArrivalString} ({formatDepartureDayLabel(arrivalTime)})
             </Text>
 
-            {plan.breakdown && (
-              <View style={styles.formulaBox}>
-                <Ionicons name="time-outline" size={12} color={theme.colors.primary} />
-                <Text style={styles.formulaText}>
-                  {plan.traffic.durationInTrafficMinutes}m drive + {plan.breakdown.rainBufferMinutes + plan.breakdown.cushionBufferMinutes}m buffer ({plan.breakdown.totalLeadMinutes}m lead)
-                </Text>
-              </View>
-            )}
+            {plan.breakdown && (() => {
+              const activeMode = plan.commuteMode || plan.breakdown.commuteMode || commuteMode || 'car';
+              const modeEmoji = activeMode === 'motorcycle' ? '🏍️' : activeMode === 'transit' ? '🚌' : activeMode === 'walking' ? '🚶' : '🚗';
+              const modeVerb = activeMode === 'motorcycle' ? 'bike' : activeMode === 'transit' ? 'transit' : activeMode === 'walking' ? 'walk' : 'drive';
+              return (
+                <View style={styles.formulaBox}>
+                  <Ionicons name="time-outline" size={12} color={theme.colors.primary} />
+                  <Text style={styles.formulaText}>
+                    {plan.breakdown.userPrepMinutes ? `🏠 ${plan.breakdown.userPrepMinutes}m prep + ` : ''}{modeEmoji} {plan.traffic.durationInTrafficMinutes}m {modeVerb}{plan.breakdown.rainBufferMinutes > 0 ? ` + 🌧️ ${plan.breakdown.rainBufferMinutes}m rain` : ''}{plan.breakdown.cushionBufferMinutes > 0 ? ` + ${plan.breakdown.cushionBufferMinutes}m buffer` : ''} ({plan.breakdown.totalLeadMinutes}m lead)
+                  </Text>
+                </View>
+              );
+            })()}
           </View>
 
           {/* 3 Simple Metric Badges */}
           <View style={styles.metricsGrid}>
             <View style={styles.metricItem}>
-              <Ionicons name="car-outline" size={13} color={theme.colors.primary} />
-              <Text style={styles.metricTitle}>Drive Time</Text>
+              <Ionicons
+                name={
+                  (plan.commuteMode || commuteMode) === 'motorcycle'
+                    ? 'bicycle'
+                    : (plan.commuteMode || commuteMode) === 'transit'
+                    ? 'bus'
+                    : (plan.commuteMode || commuteMode) === 'walking'
+                    ? 'walk'
+                    : 'car-sport'
+                }
+                size={13}
+                color={theme.colors.primary}
+              />
+              <Text style={styles.metricTitle}>
+                {(plan.commuteMode || commuteMode) === 'motorcycle'
+                  ? 'Bike Time'
+                  : (plan.commuteMode || commuteMode) === 'transit'
+                  ? 'Transit Time'
+                  : (plan.commuteMode || commuteMode) === 'walking'
+                  ? 'Walk Time'
+                  : 'Drive Time'}
+              </Text>
               <Text style={styles.metricValue}>
                 {plan.traffic.durationInTrafficMinutes}m ({plan.traffic.distanceKm} km)
               </Text>
@@ -1058,108 +1115,156 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   resultBanner: {
-    backgroundColor: theme.colors.surfaceSubtle,
-    borderRadius: 10,
-    padding: 12,
+    backgroundColor: '#1E1B4B',
+    borderRadius: 14,
+    padding: 16,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: '#312E81',
+    shadowColor: '#1E1B4B',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 3,
   },
   resultHeading: {
-    color: theme.colors.primary,
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.8,
+    color: '#A5B4FC',
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 1,
   },
   resultHeadingImmediate: {
-    color: theme.colors.danger,
+    color: '#F87171',
   },
   resultBadgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
   },
   dayBadge: {
-    backgroundColor: theme.colors.primaryLight,
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    borderRadius: 4,
+    backgroundColor: 'rgba(16, 185, 129, 0.2)',
+    paddingHorizontal: 8,
+    paddingVertical: 2.5,
+    borderRadius: 6,
     borderWidth: 1,
-    borderColor: theme.colors.primaryBorder,
+    borderColor: 'rgba(16, 185, 129, 0.4)',
   },
   immediateBadge: {
-    backgroundColor: theme.colors.dangerLight,
-    borderColor: theme.colors.dangerBorder,
+    backgroundColor: 'rgba(239, 68, 68, 0.2)',
+    borderColor: 'rgba(239, 68, 68, 0.4)',
   },
   dayBadgeText: {
-    color: theme.colors.primaryDark,
-    fontSize: 9,
-    fontWeight: '700',
+    color: '#34D399',
+    fontSize: 9.5,
+    fontWeight: '800',
   },
   immediateBadgeText: {
-    color: theme.colors.danger,
+    color: '#F87171',
     fontWeight: '800',
   },
   departureTimeLarge: {
-    color: theme.colors.textPrimary,
-    fontSize: 26,
+    color: '#FFFFFF',
+    fontSize: 32,
     fontWeight: '800',
-    marginTop: 2,
+    marginTop: 4,
     letterSpacing: -0.5,
   },
   departureTimeImmediate: {
-    color: theme.colors.danger,
+    color: '#F87171',
   },
   arrivalNote: {
-    color: theme.colors.textSecondary,
-    fontSize: 11,
-    marginTop: 2,
+    color: '#C7D2FE',
+    fontSize: 11.5,
+    fontWeight: '500',
+    marginTop: 3,
   },
   formulaBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: theme.colors.surfaceMuted,
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    marginTop: 8,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginTop: 10,
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: 'rgba(99, 102, 241, 0.35)',
   },
   formulaText: {
-    color: theme.colors.textSecondary,
-    fontSize: 10,
+    color: '#E0E7FF',
+    fontSize: 10.5,
     fontWeight: '600',
     flex: 1,
+    textAlign: 'center',
   },
   metricsGrid: {
     flexDirection: 'row',
-    gap: 6,
-    marginTop: 8,
+    gap: 8,
+    marginTop: 10,
   },
   metricItem: {
     flex: 1,
-    backgroundColor: theme.colors.surfaceSubtle,
-    borderRadius: 8,
-    padding: 8,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    padding: 10,
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
   },
   rainMetric: {
     backgroundColor: theme.colors.infoLight,
     borderColor: theme.colors.infoBorder,
   },
   metricTitle: {
-    color: theme.colors.textMuted,
-    fontSize: 9,
-    fontWeight: '600',
-    marginTop: 3,
+    color: '#64748B',
+    fontSize: 9.5,
+    fontWeight: '700',
+    marginTop: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
   metricValue: {
-    color: theme.colors.textPrimary,
-    fontSize: 10.5,
+    color: '#0F172A',
+    fontSize: 11.5,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  commuteModeContainer: {
+    marginBottom: 12,
+  },
+  commuteModeRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  modePill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+  },
+  modePillActive: {
+    backgroundColor: '#4F46E5',
+    borderColor: '#4F46E5',
+    shadowColor: '#4F46E5',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  modePillText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  modePillTextActive: {
+    color: '#FFFFFF',
     fontWeight: '700',
-    marginTop: 1,
   },
 });

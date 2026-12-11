@@ -24,10 +24,10 @@ interface VoiceAssistantModalProps {
 
 const SAMPLE_COMMANDS = [
   'Class at North South University tomorrow at 2 PM',
+  'Important meeting at Dhanmondi 27 tomorrow at 4:30 PM',
+  'Doctor appointment in Gulshan next Thursday at 5 PM',
   'Set alarm for 7:30 AM tomorrow',
-  'Meeting at Dhanmondi 27 at 4:30 PM today',
   'Wake me up at 8:00 AM',
-  'Trip to Gulshan 2 at 6:00 PM',
 ];
 
 export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
@@ -356,6 +356,13 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
                     </Text>
                   </View>
                 )}
+
+                <View style={styles.calendarSyncNoticeBox}>
+                  <Ionicons name="calendar-outline" size={13} color="#059669" />
+                  <Text style={styles.calendarSyncNoticeText}>
+                    Syncs directly to your connected Google Calendar with departure reminders
+                  </Text>
+                </View>
 
                 <View style={styles.spokenQuoteBox}>
                   <Ionicons name="volume-medium" size={16} color={theme.colors.primary} />
@@ -728,6 +735,25 @@ const styles = StyleSheet.create({
     color: '#0369A1',
     lineHeight: 14,
     fontWeight: '500',
+  },
+  calendarSyncNoticeBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 7,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    marginBottom: 10,
+    gap: 6,
+  },
+  calendarSyncNoticeText: {
+    flex: 1,
+    fontSize: 10.5,
+    color: '#047857',
+    fontWeight: '600',
+    lineHeight: 14,
   },
   actionButtonsContainer: {
     flexDirection: 'column',

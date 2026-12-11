@@ -306,7 +306,7 @@ export const DepartureAlarmCard: React.FC<DepartureAlarmCardProps> = ({
           </View>
           <View>
             <View style={styles.titleRow}>
-              <Text style={styles.cardTitle}>Alarm</Text>
+              <Text style={styles.cardTitle}>Departure Alarm</Text>
               {alarm && (
                 <View style={[styles.modeBadge, alarm.isManual ? styles.modeBadgeManual : styles.modeBadgeAuto]}>
                   <Text style={[styles.modeBadgeText, alarm.isManual ? styles.modeBadgeTextManual : styles.modeBadgeTextAuto]}>

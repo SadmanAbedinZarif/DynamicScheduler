@@ -25,6 +25,8 @@ import {
   createUserProfileFromSession,
 } from './src/services/supabase';
 import { theme } from './src/config/theme';
+import * as Font from 'expo-font';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
 export default function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -39,6 +41,41 @@ export default function App() {
 
     const bootstrap = async () => {
       try {
+        // Preload vector icon fonts so web and mobile render icons immediately without missing glyphs
+        try {
+          await Font.loadAsync({
+            ...Ionicons.font,
+            ...MaterialCommunityIcons.font,
+          });
+        } catch (fontErr) {
+          console.warn('Vector icon fonts preload notice:', fontErr);
+        }
+
+        // Inject modern Plus Jakarta Sans typography for Web mode (without overriding icon font families)
+        if (Platform.OS === 'web' && typeof document !== 'undefined') {
+          if (!document.getElementById('dynamic-scheduler-web-font')) {
+            const fontLink = document.createElement('link');
+            fontLink.id = 'dynamic-scheduler-web-font';
+            fontLink.rel = 'stylesheet';
+            fontLink.href = 'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap';
+            document.head.appendChild(fontLink);
+          }
+
+          let fontStyle = document.getElementById('dynamic-scheduler-web-font-style');
+          if (!fontStyle) {
+            fontStyle = document.createElement('style');
+            fontStyle.id = 'dynamic-scheduler-web-font-style';
+            document.head.appendChild(fontStyle);
+          }
+          fontStyle.innerHTML = `
+            body, input, textarea, select, button {
+              font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+              -webkit-font-smoothing: antialiased;
+              -moz-osx-font-smoothing: grayscale;
+            }
+          `;
+        }
+
         // Enforce portrait-only orientation so auto-rotate on Android does not affect the app
         if (Platform.OS !== 'web') {
           try {

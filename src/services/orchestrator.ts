@@ -1,4 +1,4 @@
-import { CalendarEvent, Coordinates, ScheduledDeparturePlan, UserProfile, DepartureBreakdown } from '../types';
+import { CalendarEvent, Coordinates, ScheduledDeparturePlan, UserProfile, DepartureBreakdown, CommuteMode } from '../types';
 import { geocodeAddress } from './location';
 import { fetchWeatherData } from './weather';
 import { fetchRouteAndTrafficInfo } from './googleMaps';
@@ -6,6 +6,7 @@ import { analyzeEventDepartureWithGemini } from './gemini';
 import { scheduleDepartureNotification } from './notifications';
 import { recordDepartureAlert } from './supabase';
 import { getStoredSettings } from './storage';
+import { getUserAveragePrepTime } from './tripHistory';
 
 /**
  * Executes full orchestration pipeline for an upcoming event:
@@ -14,7 +15,8 @@ import { getStoredSettings } from './storage';
 export const orchestrateDeparturePlan = async (
   event: CalendarEvent,
   currentLocation: Coordinates,
-  user: UserProfile
+  user: UserProfile,
+  commuteMode: CommuteMode = 'car'
 ): Promise<ScheduledDeparturePlan> => {
   const destinationAddress = event.location || 'Downtown Center';
 
@@ -35,12 +37,12 @@ export const orchestrateDeparturePlan = async (
   // 2. Fetch destination future weather forecast & historical risk for target scheduled time
   const weather = await fetchWeatherData(destinationLat, destinationLon, destinationAddress, eventDate);
 
-  // 3. Fetch Google Maps route & day-of-week historical traffic model (aware of target arrival hour)
-  const traffic = await fetchRouteAndTrafficInfo(currentLocation, destCoords || destinationAddress, eventDate);
+  // 3. Fetch Google Maps route & day-of-week historical traffic model (aware of target arrival hour and commute mode)
+  const traffic = await fetchRouteAndTrafficInfo(currentLocation, destCoords || destinationAddress, eventDate, commuteMode);
 
   // 4. Exact Mathematical Commute & Departure Calculation
   const arrivalMs = eventDate.getTime();
-  const transitMinutes = Math.max(5, traffic.durationInTrafficMinutes || 15);
+  const transitMinutes = Math.max(commuteMode === 'walking' ? 3 : 5, traffic.durationInTrafficMinutes || 15);
 
   let rainBufferMinutes = 0;
   if (weather.hasRain) {
@@ -57,13 +59,22 @@ export const orchestrateDeparturePlan = async (
     rainBufferMinutes = 6; // Moderate probability of rain
   }
 
+  // If riding motorcycle in rain, add safety speed buffer (+5m for wet roads/raincoat)
+  if (commuteMode === 'motorcycle' && (weather.hasRain || weather.precipitationProbability >= 50)) {
+    rainBufferMinutes += 5;
+  }
+
   const settings = await getStoredSettings();
   const cushionBufferMinutes =
     typeof settings.advanceNoticeBufferMinutes === 'number' && settings.advanceNoticeBufferMinutes > 0
       ? settings.advanceNoticeBufferMinutes
       : 10;
 
-  const totalLeadMinutes = transitMinutes + rainBufferMinutes + cushionBufferMinutes;
+  // Personalized At-Home Preparation Buffer (Calculated dynamically from user's history)
+  const userPrepMinutes = await getUserAveragePrepTime(user.id);
+
+  // Total lead time = on-road transit + rain delay + arrival cushion + morning home prep!
+  const totalLeadMinutes = transitMinutes + rainBufferMinutes + cushionBufferMinutes + userPrepMinutes;
   const departureMs = !isNaN(arrivalMs)
     ? arrivalMs - totalLeadMinutes * 60 * 1000
     : Date.now() + 30 * 60 * 1000;
@@ -76,7 +87,9 @@ export const orchestrateDeparturePlan = async (
     transitMinutes,
     rainBufferMinutes,
     cushionBufferMinutes,
+    userPrepMinutes,
     totalLeadMinutes,
+    commuteMode,
   };
 
   // 5. Generate human context explanation via Gemini AI
@@ -103,6 +116,7 @@ export const orchestrateDeparturePlan = async (
     weather,
     traffic,
     isScheduled: false,
+    commuteMode,
   };
 
   // 6. Schedule Android notification

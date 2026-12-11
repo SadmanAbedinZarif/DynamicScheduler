@@ -409,9 +409,10 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.surface,
     borderRadius: 16,
     padding: 16,
+    marginHorizontal: 16,
     marginBottom: 14,
-    borderWidth: 1.5,
-    borderColor: '#E0E7FF',
+    borderWidth: 1,
+    borderColor: theme.colors.border,
     ...theme.shadows.card,
   },
   header: {

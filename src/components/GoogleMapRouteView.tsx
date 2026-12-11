@@ -1,19 +1,21 @@
 import React from 'react';
 import { View, Text, StyleSheet, Platform, TouchableOpacity, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Coordinates } from '../types';
+import { Coordinates, CommuteMode } from '../types';
 import { theme } from '../config/theme';
 
 interface GoogleMapRouteViewProps {
   origin: Coordinates | null;
   destination: string;
   height?: number;
+  commuteMode?: CommuteMode;
 }
 
 export const GoogleMapRouteView: React.FC<GoogleMapRouteViewProps> = ({
   origin,
   destination,
   height = 230,
+  commuteMode = 'car',
 }) => {
   const originQuery = origin
     ? origin.address && !origin.address.includes('(')
@@ -30,8 +32,17 @@ export const GoogleMapRouteView: React.FC<GoogleMapRouteViewProps> = ({
     : 'https://www.google.com/maps?q=23.8103,90.4125&z=13&output=embed';
 
   const openInExternalMaps = () => {
+    const gMapsTravelMode =
+      commuteMode === 'transit'
+        ? 'transit'
+        : commuteMode === 'walking'
+        ? 'walking'
+        : commuteMode === 'motorcycle'
+        ? 'bicycling'
+        : 'driving';
+
     const extUrl = destQuery
-      ? `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originQuery)}&destination=${encodeURIComponent(destQuery)}`
+      ? `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originQuery)}&destination=${encodeURIComponent(destQuery)}&travelmode=${gMapsTravelMode}`
       : origin
       ? `https://www.google.com/maps/search/?api=1&query=${origin.latitude},${origin.longitude}`
       : 'https://www.google.com/maps';
@@ -98,9 +109,10 @@ export const GoogleMapRouteView: React.FC<GoogleMapRouteViewProps> = ({
 const styles = StyleSheet.create({
   container: {
     backgroundColor: theme.colors.surface,
-    borderRadius: 12,
+    borderRadius: 16,
     marginHorizontal: 16,
-    marginTop: 10,
+    marginTop: 12,
+    marginBottom: 12,
     borderWidth: 1,
     borderColor: theme.colors.border,
     overflow: 'hidden',

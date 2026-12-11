@@ -46,14 +46,25 @@ export const theme = {
     infoLight: '#F0F9FF',
     infoText: '#0369A1',
     infoBorder: '#BAE6FD',
+
+    // Hero / Dark Elements
+    heroDark: '#1E1B4B',         // Deep Indigo 950
+    heroBorder: '#312E81',
   },
   shadows: {
     card: {
       shadowColor: '#0F172A',
-      shadowOffset: { width: 0, height: 1 },
-      shadowOpacity: 0.04,
-      shadowRadius: 3,
-      elevation: 1,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.05,
+      shadowRadius: 8,
+      elevation: 2,
+    },
+    hero: {
+      shadowColor: '#1E1B4B',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.15,
+      shadowRadius: 14,
+      elevation: 4,
     },
     modal: {
       shadowColor: '#0F172A',

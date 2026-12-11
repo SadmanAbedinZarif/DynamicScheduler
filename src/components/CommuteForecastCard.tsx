@@ -76,24 +76,24 @@ export const CommuteForecastCard: React.FC<CommuteForecastCardProps> = ({ plan }
             <Text style={styles.metricLabel}>Rain Buffer</Text>
           </View>
         </View>
-
-        {/* Historical Climate Baseline Note */}
-        {weather.historicalNote && (
-          <View style={styles.historicalNoteBox}>
-            <Ionicons name="information-circle-outline" size={13} color={theme.colors.textSecondary} />
-            <Text style={styles.historicalNoteText}>{weather.historicalNote}</Text>
-          </View>
-        )}
-
-        <Text style={styles.sourceTag}>
-          Source: {weather.forecastSource || 'Open-Meteo Hourly Model (Asia/Dhaka BST)'}
-        </Text>
       </View>
 
       {/* 2. Historical & Predictive Traffic Section */}
       <View style={[styles.sectionBox, styles.sectionBoxSpacing]}>
         <View style={styles.sectionHeader}>
-          <MaterialCommunityIcons name="car-clock" size={16} color={theme.colors.primary} />
+          <MaterialCommunityIcons
+            name={
+              (traffic.commuteMode || plan.commuteMode) === 'motorcycle'
+                ? 'motorbike'
+                : (traffic.commuteMode || plan.commuteMode) === 'transit'
+                ? 'bus-clock'
+                : (traffic.commuteMode || plan.commuteMode) === 'walking'
+                ? 'walk'
+                : 'car-clock'
+            }
+            size={16}
+            color={theme.colors.primary}
+          />
           <Text style={styles.sectionHeading}>
             {traffic.isHistoricalPrediction ? 'Day-of-Week Traffic Model' : 'Live Road Traffic'}
           </Text>
@@ -107,7 +107,15 @@ export const CommuteForecastCard: React.FC<CommuteForecastCardProps> = ({ plan }
                 : styles.trafficPillMod,
             ]}
           >
-            <Text style={styles.trafficPillText}>{traffic.trafficCondition} TRAFFIC</Text>
+            <Text style={styles.trafficPillText}>
+              {((traffic.commuteMode || plan.commuteMode) === 'motorcycle'
+                ? 'BIKE'
+                : (traffic.commuteMode || plan.commuteMode) === 'transit'
+                ? 'TRANSIT'
+                : (traffic.commuteMode || plan.commuteMode) === 'walking'
+                ? 'WALK'
+                : 'CAR') + ' • ' + traffic.trafficCondition}
+            </Text>
           </View>
         </View>
 
@@ -135,10 +143,6 @@ export const CommuteForecastCard: React.FC<CommuteForecastCardProps> = ({ plan }
             <Text style={styles.statLabel}>Transit Time</Text>
           </View>
         </View>
-
-        <Text style={styles.sourceTag}>
-          Source: {traffic.trafficDataSource || 'Google Routes Day-of-Week Model & Urban Transit Index'}
-        </Text>
       </View>
 
       {/* 3. Mathematical Formula Lead Time Breakdown */}
@@ -146,6 +150,14 @@ export const CommuteForecastCard: React.FC<CommuteForecastCardProps> = ({ plan }
         <View style={styles.formulaSummaryBox}>
           <Text style={styles.formulaTitle}>Departure Calculation Breakdown</Text>
           <View style={styles.formulaRow}>
+            {typeof breakdown.userPrepMinutes === 'number' && breakdown.userPrepMinutes > 0 && (
+              <>
+                <Text style={styles.formulaItem}>
+                  Home Prep: <Text style={[styles.bold, { color: '#D97706' }]}>{breakdown.userPrepMinutes}m</Text>
+                </Text>
+                <Text style={styles.formulaPlus}>+</Text>
+              </>
+            )}
             <Text style={styles.formulaItem}>
               Transit: <Text style={styles.bold}>{breakdown.transitMinutes}m</Text>
             </Text>
@@ -155,7 +167,7 @@ export const CommuteForecastCard: React.FC<CommuteForecastCardProps> = ({ plan }
             </Text>
             <Text style={styles.formulaPlus}>+</Text>
             <Text style={styles.formulaItem}>
-              Safety Buffer: <Text style={styles.bold}>{breakdown.cushionBufferMinutes}m</Text>
+              Buffer: <Text style={styles.bold}>{breakdown.cushionBufferMinutes}m</Text>
             </Text>
             <Text style={styles.formulaPlus}>=</Text>
             <Text style={styles.formulaTotal}>{breakdown.totalLeadMinutes}m Lead Time</Text>

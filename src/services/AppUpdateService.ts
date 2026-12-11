@@ -112,7 +112,7 @@ export const checkForAppUpdates = async (): Promise<AppUpdateInfo> => {
     if (!latestVersion) {
       try {
         const ghRes = await fetch(
-          'https://api.github.com/repos/saikotme/DynamicScheduler/releases/latest',
+          'https://api.github.com/repos/SadmanAbedinZarif/DynamicScheduler/releases/latest',
           {
             headers: {
               Accept: 'application/vnd.github.v3+json',

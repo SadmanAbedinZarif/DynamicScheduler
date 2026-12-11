@@ -14,6 +14,16 @@ export interface Coordinates {
 
 export type CalendarSyncStatus = 'synced' | 'failed' | 'not_connected';
 
+export type CommuteMode = 'car' | 'motorcycle' | 'transit' | 'walking';
+
+export interface CommuteModeOption {
+  id: CommuteMode;
+  label: string;
+  shortLabel: string;
+  icon: string;
+  verb: string;
+}
+
 export interface UserSettingsRecord {
   user_id: string;
   home_location: string;
@@ -36,6 +46,32 @@ export interface CalendarEvent {
   userId?: string;
   googleEventId?: string | null;
   createdAt?: string;
+}
+
+export interface TripHistoryRecord {
+  id: string;
+  user_id: string;
+  event_id?: string;
+  event_title: string;
+  destination: string;
+  origin_address?: string;
+  origin_lat?: number;
+  origin_lng?: number;
+  destination_lat?: number;
+  destination_lng?: number;
+  alarm_time?: string;
+  alarm_stopped_at?: string; // Time alarm dismissed / awake
+  left_origin_at?: string;   // Time left home geofence (200m-250m)
+  arrived_at?: string;       // Time arrived at destination geofence (<350m)
+  prep_duration_minutes?: number;   // Phase 1: At-home prep duration (brush, clothes, bath)
+  travel_duration_minutes?: number; // Phase 2: On-road transit duration
+  total_duration_minutes?: number;  // Total: prep_duration_minutes + travel_duration_minutes
+  estimated_duration_minutes?: number;
+  traffic_delay_minutes?: number;
+  weather_summary?: string;
+  weather_has_rain?: boolean;
+  status: 'completed' | 'in_progress' | 'in_preparation' | 'in_transit' | 'missed';
+  created_at: string;
 }
 
 export interface UserEventRecord {
@@ -96,6 +132,7 @@ export interface TrafficRouteInfo {
   dayOfWeekPattern?: string;
   historicalCongestionRatio?: number;
   trafficDataSource?: string;
+  commuteMode?: CommuteMode;
 }
 
 export interface GeminiContextAnalysis {
@@ -115,7 +152,9 @@ export interface DepartureBreakdown {
   transitMinutes: number;
   rainBufferMinutes: number;
   cushionBufferMinutes: number;
+  userPrepMinutes?: number; // Personalized at-home preparation time learned from user history
   totalLeadMinutes: number;
+  commuteMode?: CommuteMode;
 }
 
 export interface ScheduledDeparturePlan {
@@ -132,6 +171,7 @@ export interface ScheduledDeparturePlan {
   traffic: TrafficRouteInfo;
   isScheduled: boolean;
   notificationId?: string;
+  commuteMode?: CommuteMode;
 }
 
 export interface AppSettings {
